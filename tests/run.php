@@ -1,0 +1,155 @@
+<?php
+declare(strict_types=1);
+date_default_timezone_set('America/Recife');
+$db = sys_get_temp_dir() . '/torque-test-' . bin2hex(random_bytes(4)) . '.sqlite';
+putenv('TORQUE_DB=' . $db);
+require dirname(__DIR__) . '/src/Core/Helpers.php';
+spl_autoload_register(function ($class) {
+    if (str_starts_with($class, 'Torque\\')) {
+        $f = dirname(__DIR__) . '/src/' . str_replace('\\','/',substr($class,7)) . '.php';
+        if (is_file($f)) require $f;
+    }
+});
+use Torque\Core\Db;
+use Torque\Services\{BookingService, FinanceService, RevisionService, GarageService, ExtrasService};
+$pass=0;$fail=0;
+function ok(bool $cond,string $name): void { global $pass,$fail; if($cond){$pass++;echo "ok - $name\n";}else{$fail++;echo "FALHOU - $name\n";} }
+function throws(callable $fn,string $name): void { try{$fn();ok(false,$name);}catch(\Throwable){ok(true,$name);} }
+$pdo=Db::pdo();
+// próximo dia útil
+$d=new DateTimeImmutable('+1 day'); while((int)$d->format('N')>6)$d=$d->modify('+1 day'); $date=$d->format('Y-m-d');
+// seed
+ok((int)$pdo->query("SELECT COUNT(*) FROM services WHERE zone='carro'")->fetchColumn()===6,'6 serviços CAR ZONE');
+ok((int)$pdo->query("SELECT COUNT(*) FROM services WHERE zone='moto'")->fetchColumn()===6,'6 serviços MOTO ZONE');
+ok((int)$pdo->query('SELECT COUNT(*) FROM mechanics WHERE active=1')->fetchColumn()===4,'4 mecânicos');
+ok((int)$pdo->query('SELECT COUNT(*) FROM parts WHERE stock<=min_stock')->fetchColumn()>=3,'estoque baixo detectado');
+// especialidade: Diego (moto) não faz freios de carro (serviço 2)
+throws(fn()=>BookingService::book(['service_id'=>2,'mechanic_id'=>3,'date'=>$date,'time'=>'09:00','name'=>'Teste','phone'=>'81911112222']),'mecânico incompatível recusado');
+// duração do banco: revisão carro 120min, POST tentando duration=10 ignorado
+$r=BookingService::book(['service_id'=>1,'mechanic_id'=>1,'date'=>$date,'time'=>'08:00','duration_minutes'=>10,'duration'=>10,'name'=>'Maria Teste','phone'=>'81911113333','vehicle'=>'Fiat Argo','plate'=>'TST1A23']);
+ok($r['end']==='10:00','duração vem do banco (120min), não do POST');
+// sobreposição: mesmo mecânico 09:00 dentro da revisão
+throws(fn()=>BookingService::book(['service_id'=>2,'mechanic_id'=>1,'date'=>$date,'time'=>'09:00','name'=>'Outro','phone'=>'81911114444']),'sobreposição recusada');
+// almoço: serviço 90min às 11:00 cruza 12h
+throws(fn()=>BookingService::book(['service_id'=>2,'mechanic_id'=>1,'date'=>$date,'time'=>'11:00','name'=>'Outro','phone'=>'81911114444']),'horário cruzando almoço recusado');
+// domingo / data inválida / passado
+$sun=new DateTimeImmutable('next sunday');
+throws(fn()=>BookingService::book(['service_id'=>7,'date'=>$sun->format('Y-m-d'),'time'=>'09:00','name'=>'X','phone'=>'81911115555']),'domingo recusado');
+ok(BookingService::slots(7,'2026-02-31')===[],'data inexistente sem horários');
+ok(BookingService::slots(7,date('Y-m-d',strtotime('-1 day')))===[] ,'data passada sem horários');
+// slots moto só mecânicos de moto/ambos compatíveis
+$slots=BookingService::slots(9,$date); // freios moto
+ok($slots!==[] && !in_array(1,array_column($slots,'mechanic_id'),true),'slots moto sem mecânico só-carro');
+// financeiro: saldo demo 685-300=385; pagamento acima recusado; parcial ok
+$demo=$pdo->query("SELECT * FROM orders WHERE code='TORQUE-DEMO2026'")->fetch();
+ok(FinanceService::balance($demo)===38500,'saldo demo = orçamento − sinal');
+throws(fn()=>FinanceService::addPayment((int)$demo['id'],38501,'Pix'),'pagamento acima do saldo recusado');
+FinanceService::addPayment((int)$demo['id'],8500,'Pix','parcial teste');
+ok(FinanceService::balance($demo)===30000,'pagamento parcial abate saldo');
+$sum=FinanceService::summary();
+ok($sum['pending']===max(0,$sum['contracted']-$sum['received']),'pendente coerente');
+ok($sum['net']===$sum['received']-$sum['expenses'],'caixa = recebido − despesas');
+// contato persiste
+$pdo->prepare('INSERT INTO contact_messages(name,email,message) VALUES(?,?,?)')->execute(['T','t@t.local','mensagem teste']);
+ok((int)$pdo->query("SELECT COUNT(*) FROM contact_messages WHERE email='t@t.local'")->fetchColumn()===1,'contato persiste');
+// estoque não negativo (regra do ajuste)
+$part=$pdo->query("SELECT * FROM parts WHERE sku='LMP-H4'")->fetch();
+ok((int)$part['stock']===0,'peça zerada em alerta');
+// seed idempotente: nova conexão não duplica
+Db::resetForTests(); $pdo2=Db::pdo();
+ok((int)$pdo2->query('SELECT COUNT(*) FROM services')->fetchColumn()===12,'seed não duplica em nova conexão');
+// concorrência real: 2 processos, mesma vaga moto 14:00, só um vence
+$script=sys_get_temp_dir().'/torque-conc-'.bin2hex(random_bytes(3)).'.php';
+file_put_contents($script,'<?php putenv("TORQUE_DB='. $db .'"); require "'.dirname(__DIR__).'/src/Core/Helpers.php";
+spl_autoload_register(function($c){if(str_starts_with($c,"Torque\\\\")){$f="'.dirname(__DIR__).'/src/".str_replace("\\\\","/",substr($c,7)).".php";if(is_file($f))require $f;}});
+try{\Torque\Services\BookingService::book(["service_id"=>9,"mechanic_id"=>3,"date"=>"'.$date.'","time"=>"14:00","name"=>"Conc","phone"=>"8192222".rand(1000,9999)]);echo "WIN";}catch(\Throwable $e){echo "LOSE";}');
+$procs=[];
+for($i=0;$i<2;$i++){$p=proc_open(['php',$script],[['pipe','r'],['pipe','w'],['pipe','w']],$pipes);$procs[]=[$p,$pipes];}
+$outs=[];
+foreach($procs as [$p,$pipes]){$outs[]=stream_get_contents($pipes[1]);foreach($pipes as $pipe)fclose($pipe);proc_close($p);}
+sort($outs);
+ok($outs===['LOSE','WIN'],'concorrência: só um agendamento vence a vaga');
+// ===== Simulador de revisão (sistema decide) =====
+$plan=RevisionService::simulate(['zone'=>'moto','brand'=>'Honda','model'=>'CB 500F','year'=>2022,'km'=>28400,'last_km'=>20000,'usage'=>'urbano','symptoms'=>[]]);
+$nowKeys=array_column(array_filter($plan['items'],fn($i)=>$i['urgency']==='agora'),'key');
+ok(in_array('oleo',$nowKeys,true),'simulador: óleo vencido (8400km) entra agora');
+ok(in_array('inspecao',$nowKeys,true),'simulador: inspeção com foto sempre no plano');
+ok($plan['total_mins']>60 && $plan['estimate_max']>$plan['estimate_min'] && $plan['estimate_min']>0,'simulador: tempo e faixa somados');
+ok($plan['health']>=35 && $plan['health']<=98,'simulador: saúde estimada coerente');
+ok($plan['slots']!==[] && isset($plan['slots'][0]['mechanic']),'simulador: horários reais da agenda');
+// sintoma força item mesmo sem vencer km
+$plan2=RevisionService::simulate(['zone'=>'carro','km'=>30000,'last_km'=>29000,'usage'=>'estrada','symptoms'=>['freio']]);
+$now2=array_column(array_filter($plan2['items'],fn($i)=>$i['urgency']==='agora'),'key');
+ok(in_array('freio',$now2,true),'simulador: sintoma de freio força item agora');
+// uso pesado encurta intervalo: óleo moto 5000*0.7=3500, 3600km desde revisão vence
+$plan3=RevisionService::simulate(['zone'=>'moto','km'=>13600,'last_km'=>10000,'usage'=>'pesado','symptoms'=>[]]);
+ok(in_array('oleo',array_column(array_filter($plan3['items'],fn($i)=>$i['urgency']==='agora'),'key'),true),'simulador: uso pesado encurta intervalo');
+// peça zerada aparece como encomendar (pastilha moto estoque 1 -> usa lâmpada? confere label de estoque real)
+$freioItem=null; foreach($plan2['items'] as $i) if($i['key']==='freio') $freioItem=$i;
+ok($freioItem!==null && $freioItem['stock']===3 && str_contains($freioItem['stock_label'],'em estoque'),'simulador: estoque real conferido (PAS-014=3)');
+throws(fn()=>RevisionService::simulate(['zone'=>'carro','km'=>0]),'simulador: km zero recusado');
+// persistência com código
+$code=RevisionService::save(['zone'=>'moto','brand'=>'Honda','model'=>'CB 500F','year'=>2022,'km'=>28400,'last_km'=>20000,'usage'=>'urbano','symptoms'=>[]],$plan);
+ok(str_starts_with($code,'SIM-') && (int)$pdo2->query("SELECT COUNT(*) FROM simulations WHERE code='$code'")->fetchColumn()===1,'simulação persiste com código');
+// ===== Garagem viva =====
+$board=GarageService::liveBoard();
+ok($board['total']>=4 && $board['bays'][0]['progress']>0,'garagem viva: elevadores ocupados com progresso');
+ok(!str_contains(json_encode($board),'81999990001') && !str_contains(json_encode($board),'DEM0A26'),'garagem viva: sem telefone nem placa completa');
+ok(GarageService::plateMask('DEM0A26')==='DEM•A26' || str_contains(GarageService::plateMask('DEM0A26'),'•'),'placa mascarada');
+ok(GarageService::progress('recebido')<GarageService::progress('em_servico') && GarageService::progress('entregue')===100,'progresso por etapa');
+$demoId=(int)$pdo2->query("SELECT id FROM orders WHERE code='TORQUE-DEMO2026'")->fetchColumn();
+$before=count(GarageService::eventsFor($demoId));
+ok($before>=3,'eventos seed da ordem demo (foto/etapa)');
+GarageService::addEvent($demoId,'Relação nova montada','Torque conferido.','/assets/img/moto.webp','Diego Santos');
+$evs=GarageService::eventsFor($demoId);
+ok(count($evs)===$before+1 && $evs[0]['title']==='Relação nova montada','mecânico publica atualização, cliente vê primeiro');
+throws(fn()=>GarageService::addEvent(999999,'X','','','Oficina'),'evento em ordem inexistente recusado');
+throws(fn()=>GarageService::addEvent($demoId,'  ','','','Oficina'),'evento sem título recusado');
+// seed v2 idempotente em nova conexão
+Db::resetForTests(); $pdo3=Db::pdo();
+ok((int)$pdo3->query('SELECT COUNT(*) FROM order_events')->fetchColumn()===count($evs)+(int)$pdo3->query("SELECT COUNT(*) FROM order_events WHERE order_id<>$demoId")->fetchColumn(),'eventos não duplicam em nova conexão');
+
+// ===== Extras: tudo sem TV =====
+$diag=ExtrasService::diagnose(['zone'=>'carro','symptoms'=>['pedal_mole','barulho_freio']]);
+ok($diag['causes'][0]['urgency']==='critica' && str_starts_with($diag['code'],'DIA-'),'diagnóstico: pedal mole é crítico e persiste');
+throws(fn()=>ExtrasService::diagnose(['zone'=>'carro','symptoms'=>[]]),'diagnóstico sem sintoma recusado');
+$quiz=ExtrasService::noiseQuiz(['chiado'=>'freio','batida'=>'suspensao','assobio'=>'correia','estalo'=>'direcao','ronco'=>'rolamento']);
+ok($quiz['score']===5,'quiz barulho: gabarito 5/5');
+$dyn=ExtrasService::dynamicPrice($date,'14:00');
+ok($dyn['discount_pct']>=0 && $dyn['discount_pct']<=15,'preço dinâmico nunca acima da tabela');
+$club=ExtrasService::clubForCustomer((int)$pdo3->query("SELECT customer_id FROM orders WHERE code='TORQUE-DEMO2026'")->fetchColumn());
+ok($club['points']>=350 && $club['referral_code'],'clube: pontos e código de indicação');
+$ref=ExtrasService::applyReferral($club['referral_code'],'81955556666');
+ok($ref['discount_pct']===15,'indicação concede 15%');
+throws(fn()=>ExtrasService::applyReferral($club['referral_code'],'81955556666'),'indicação não reusa telefone');
+throws(fn()=>ExtrasService::applyReferral($club['referral_code'],'81999990001'),'autoindicação recusada');
+ExtrasService::addReview($demoId,5,'Serviço impecável');
+ok((int)$pdo3->query("SELECT stars FROM reviews WHERE order_id=$demoId")->fetchColumn()===5,'avaliação do mecânico persiste');
+$km=ExtrasService::kmReminder((int)$pdo3->query("SELECT vehicle_id FROM orders WHERE id=$demoId")->fetchColumn(),28400,5000,'81999990001');
+ok($km['next_km']===33400,'lembrete km calcula próxima revisão');
+ok(count(ExtrasService::mechanicRanking())===4,'ranking de mecânicos');
+ok(count(ExtrasService::forecast())===7,'previsão 7 dias');
+ok(count(ExtrasService::heatmap())===7 && count(ExtrasService::heatmap()[0]['cells'])===4,'mapa de calor 7x4');
+$stock=ExtrasService::predictiveStock();
+ok($stock && $stock[0]['cover_days']<=$stock[count($stock)-1]['cover_days'],'estoque preditivo ordenado por cobertura');
+ok(ExtrasService::liftQueue()[0]['position']===1,'fila de elevadores com posição');
+$blocks=ExtrasService::flowBlocks(); ok(count($blocks)>=7,'teia com blocos');
+ExtrasService::saveFlowBlock((int)$blocks[0]['id'],'Mensagem editada na teia {nome}',123,234);
+Db::resetForTests(); $pdo4=Db::pdo();
+$b0=ExtrasService::flowBlocks()[0];
+ok($b0['message']==='Mensagem editada na teia {nome}' && (int)$b0['x']===123,'teia persiste edição e posição');
+ok(count(ExtrasService::fleet())>=5,'frota seed com alertas');
+ExtrasService::addFleetVehicle(['company'=>'Teste LTDA','plate'=>'TST9Z99','model'=>'Fiat Toro','zone'=>'carro','km'=>10000]);
+ok(count(ExtrasService::fleet())>=6,'frota cadastra veículo');
+$check=ExtrasService::checklistFor($demoId);
+ok(count($check)===50,'checklist de 50 itens');
+ExtrasService::toggleChecklist((int)$check[0]['id']);
+ok(ExtrasService::checklistFor($demoId)[0]['status']!==$check[0]['status'],'checklist alterna status');
+ok(ExtrasService::warrantyFor($demoId)!==null,'garantia digital existe');
+ExtrasService::signApproval($demoId,'Cliente Demonstração','data:image/png;base64,iVBORw0KGgo=');
+ok(ExtrasService::signatureFor($demoId)['name']==='Cliente Demonstração','assinatura digital persiste');
+throws(fn()=>ExtrasService::signApproval($demoId,'X','lixo'),'assinatura inválida recusada');
+ok(strlen(ExtrasService::historyToken('TORQUE-DEMO2026'))===16,'token QR do histórico');
+@unlink($script); @unlink($db);
+echo "\n$pass passaram, $fail falharam\n";
+exit($fail?1:0);
