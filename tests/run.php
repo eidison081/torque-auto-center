@@ -11,7 +11,7 @@ spl_autoload_register(function ($class) {
     }
 });
 use Torque\Core\Db;
-use Torque\Services\{BookingService, FinanceService, RevisionService, GarageService, ExtrasService};
+use Torque\Services\{BookingService, FinanceService, RevisionService, GarageService, ExtrasService, MarketService};
 $pass=0;$fail=0;
 function ok(bool $cond,string $name): void { global $pass,$fail; if($cond){$pass++;echo "ok - $name\n";}else{$fail++;echo "FALHOU - $name\n";} }
 function throws(callable $fn,string $name): void { try{$fn();ok(false,$name);}catch(\Throwable){ok(true,$name);} }
@@ -150,6 +150,28 @@ ExtrasService::signApproval($demoId,'Cliente Demonstração','data:image/png;bas
 ok(ExtrasService::signatureFor($demoId)['name']==='Cliente Demonstração','assinatura digital persiste');
 throws(fn()=>ExtrasService::signApproval($demoId,'X','lixo'),'assinatura inválida recusada');
 ok(strlen(ExtrasService::historyToken('TORQUE-DEMO2026'))===16,'token QR do histórico');
+
+// ===== Mercado: compra, peças, troca =====
+$offer=MarketService::submitVehicleOffer(['name'=>'Vendedor Teste','phone'=>'81944445555','zone'=>'moto','brand'=>'Honda','model'=>'Titan 160','year'=>2020,'km'=>45000,'condition'=>'bom']);
+ok(str_starts_with($offer['code'],'COMPRA-') && $offer['max_cents']>$offer['min_cents'] && $offer['min_cents']>0,'compramos: faixa estimada e oferta persiste');
+throws(fn()=>MarketService::submitVehicleOffer(['name'=>'X','phone'=>'123','brand'=>'Honda','model'=>'Titan','year'=>2020,'km'=>1]),'compramos: telefone inválido recusado');
+$inj=MarketService::catalog('injecao'); $carb=MarketService::catalog('carburado');
+ok(count($inj)>=5 && count($carb)>=5,'peças: catálogo injeção e carburado');
+ok(MarketService::catalog('','moto','carburador')!==[],'peças: busca moto carburador');
+$bico=null; foreach($inj as $x) if($x['sku']==='INJ-BICO4') $bico=$x;
+$stockBefore=(int)$bico['stock'];
+$res=MarketService::reservePart(['name'=>'Cliente Peça','phone'=>'81944446666','part_id'=>$bico['id'],'qty'=>2]);
+ok(str_starts_with($res['code'],'PECA-') && $res['stock_left']===$stockBefore-2,'peças: reserva baixa estoque');
+throws(fn()=>MarketService::reservePart(['name'=>'Cliente Peça','phone'=>'81944446666','part_id'=>$bico['id'],'qty'=>99]),'peças: reserva acima do estoque recusada ou limitada');
+$boardM=MarketService::adminBoard();
+$reqId=null; foreach($boardM['requests'] as $x) if($x['code']===$res['code']) $reqId=(int)$x['id'];
+MarketService::updateStatus('request',$reqId,'cancelada');
+ok((int)$pdo4->query("SELECT stock FROM parts WHERE id=".(int)$bico['id'])->fetchColumn()===$stockBefore,'peças: cancelar reserva devolve estoque');
+$trade=MarketService::tradeIn(['name'=>'Cliente Troca','phone'=>'81944447777','part_id'=>$bico['id'],'category'=>'Bico velho','condition'=>'reutilizavel']);
+ok($trade['discount_pct']===25 && $trade['credit_cents']>0 && $trade['final_cents']<$trade['price_cents'],'troca base: velha reutilizável dá 25%');
+$trade2=MarketService::tradeIn(['name'=>'Cliente Troca','phone'=>'81944447777','category'=>'Carburador sucata','condition'=>'sucata']);
+ok($trade2['discount_pct']===8 && $trade2['credit_cents']<=45000,'troca base: sucata 8% com teto');
+ok(count(MarketService::adminBoard()['offers'])>=2,'painel mercado lista ofertas');
 @unlink($script); @unlink($db);
 echo "\n$pass passaram, $fail falharam\n";
 exit($fail?1:0);

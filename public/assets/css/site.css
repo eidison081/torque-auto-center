@@ -431,3 +431,5 @@ input[type=range]{padding:0;accent-color:var(--fire);height:34px}
 .check-item{margin:6px 0;color:var(--mut)}
 #sign-pad{width:100%;max-width:640px;background:#fff;border-radius:12px;touch-action:none;cursor:crosshair}
 @media(max-width:640px){.sym-grid{grid-template-columns:1fr}.fc-day{grid-template-columns:70px 1fr}.fc-day small{grid-column:2}.teia-block{width:210px}}
+
+.social-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.social-row a{color:inherit}

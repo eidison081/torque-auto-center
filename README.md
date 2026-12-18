@@ -144,3 +144,24 @@ Seção de takes curtos em vídeo IA real (10s, loop, 960×540, sem áudio, ~0,5
   mapa de calor da agenda, fila de elevadores e estoque preditivo (cobertura em
   dias + sugestão de compra).
 - Sem modo TV, como pedido. Testes: `php tests/run.php` — 65/65.
+
+## Mercado Torque (18/12/2026)
+
+- `/compramos-seu-veiculo` — **compramos seu veículo** (carro e moto): ano, km e
+  estado geram faixa estimada demonstrativa na hora; a oferta persiste com código
+  `COMPRA-XXXXXX` e aparece em `/painel/mercado` para avaliação/proposta.
+- `/pecas` — balcão de **peças de injeção e carburado** (carro/moto), filtro por
+  sistema/zona/busca, estoque real e **reserva com baixa atômica no estoque**
+  (cancelar no painel devolve). Preços demonstrativos.
+- **Deixe a peça velha e ganhe desconto na nova** (troca da base, em `/pecas#troca`):
+  reutilizável −25%, recuperável −18%, sucata −8%, crédito até R$ 450, código
+  `TROCA-XXXXXX`, conferência na bancada antes de fechar.
+- `/onde-estamos` — mapa ilustrativo, endereço demonstrativo (Av. das Oficinas,
+  1000, Cabo de Santo Agostinho/PE), horários e **redes sociais** demonstrativas
+  (@torqueautocenter.demo).
+- Rodapé: endereço, redes sociais e **CNPJ fictício 00.000.000/0001-00**
+  (demonstrativo, sem validade fiscal).
+- `/painel/mercado` — ofertas de compra, reservas e trocas com status editável
+  (telefones mascarados). Tabelas: `vehicle_offers`, `part_requests`,
+  `part_tradeins`; catálogo seed `market_version=4` idempotente.
+- Testes: `php tests/run.php` — 75/75.

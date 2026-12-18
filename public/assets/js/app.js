@@ -41,7 +41,10 @@ if(assist){
   'Garagem':'Na Garagem viva tu vê os elevadores agora: etapa, mecânico e progresso de cada veículo.',
   'Agendar':'Toca em Agendar, escolhe CAR ZONE ou MOTO ZONE, serviço, dia e horário. Ou simula antes e o plano vai junto.',
   'Acompanhar':'Em Acompanhar, entra com o código da ordem + telefone, ou usa a demonstração em um clique.',
-  'Onde fica':'Endereço demonstrativo: Av. das Oficinas, 1000 — Cabo de Santo Agostinho/PE.'};
+  'Compramos':'Compramos carro e moto: em Compramos seu veículo, informa ano, km e estado e recebe a faixa estimada na hora.',
+  'Peças':'No balcão de Peças tem injeção e carburado com estoque real. Reserva e a baixa acontece na hora.',
+  'Troca':'Deixa a peça velha e ganha desconto na nova: reutilizável −25%, recuperável −18%, sucata −8%.',
+  'Onde fica':'Av. das Oficinas, 1000 — Cabo de Santo Agostinho/PE (demonstrativo). Mapa e redes em Onde estamos.'};
  chat.querySelectorAll('[data-q]').forEach(function(b){b.addEventListener('click',function(){say(b.dataset.q,true);setTimeout(function(){say(answers[b.dataset.q]||'Não entendi. Tenta uma das opções ou o WhatsApp demonstrativo.');},250);});});
 }
 })();

@@ -57,6 +57,9 @@ final class Db
         "CREATE TABLE IF NOT EXISTS signatures(id INTEGER PRIMARY KEY AUTOINCREMENT,order_id INTEGER NOT NULL UNIQUE REFERENCES orders(id),name TEXT NOT NULL,signature TEXT NOT NULL,signed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
         "CREATE TABLE IF NOT EXISTS flow_blocks(id INTEGER PRIMARY KEY AUTOINCREMENT,slug TEXT NOT NULL UNIQUE,title TEXT NOT NULL,message TEXT NOT NULL,x INTEGER NOT NULL DEFAULT 40,y INTEGER NOT NULL DEFAULT 40,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
         "CREATE TABLE IF NOT EXISTS fleet_vehicles(id INTEGER PRIMARY KEY AUTOINCREMENT,company TEXT NOT NULL,plate TEXT NOT NULL,model TEXT NOT NULL,zone TEXT NOT NULL DEFAULT 'carro',km INTEGER NOT NULL,next_service_km INTEGER NOT NULL,next_service_date TEXT NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS vehicle_offers(id INTEGER PRIMARY KEY AUTOINCREMENT,code TEXT NOT NULL UNIQUE,name TEXT NOT NULL,phone TEXT NOT NULL,zone TEXT NOT NULL,brand TEXT NOT NULL,model TEXT NOT NULL,year INTEGER NOT NULL,km INTEGER NOT NULL,condition TEXT NOT NULL,asking_cents INTEGER,estimate_min_cents INTEGER NOT NULL,estimate_max_cents INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'nova',notes TEXT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
+        "CREATE TABLE IF NOT EXISTS part_requests(id INTEGER PRIMARY KEY AUTOINCREMENT,code TEXT NOT NULL UNIQUE,part_id INTEGER NOT NULL REFERENCES parts(id),name TEXT NOT NULL,phone TEXT NOT NULL,qty INTEGER NOT NULL DEFAULT 1,status TEXT NOT NULL DEFAULT 'reservada',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
+        "CREATE TABLE IF NOT EXISTS part_tradeins(id INTEGER PRIMARY KEY AUTOINCREMENT,code TEXT NOT NULL UNIQUE,name TEXT NOT NULL,phone TEXT NOT NULL,part_id INTEGER REFERENCES parts(id),category TEXT NOT NULL,condition TEXT NOT NULL,discount_pct INTEGER NOT NULL,credit_cents INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'nova',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
         "CREATE TABLE IF NOT EXISTS simulations(id INTEGER PRIMARY KEY AUTOINCREMENT,code TEXT NOT NULL UNIQUE,zone TEXT NOT NULL,brand TEXT,model TEXT,year INTEGER,km INTEGER NOT NULL,last_km INTEGER NOT NULL DEFAULT 0,usage TEXT NOT NULL DEFAULT 'urbano',symptoms TEXT,plan_json TEXT NOT NULL,estimate_min INTEGER NOT NULL DEFAULT 0,estimate_max INTEGER NOT NULL DEFAULT 0,total_mins INTEGER NOT NULL DEFAULT 0,service_id INTEGER,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
         ];
         foreach ($schema as $sql) $pdo->exec($sql);
@@ -75,15 +78,63 @@ final class Db
                 $pdo->exec('COMMIT');
             } catch (\Throwable $e) { $pdo->exec('ROLLBACK'); throw $e; }
         }
+        if ($pdo->query("SELECT value FROM meta WHERE key='market_version'")->fetchColumn() !== '4') {
+            $pdo->exec('BEGIN IMMEDIATE');
+            try {
+                if ($pdo->query("SELECT value FROM meta WHERE key='market_version'")->fetchColumn() !== '4') {
+                    self::seedMarket($pdo);
+                    $pdo->exec("INSERT INTO meta(key,value) VALUES('market_version','4') ON CONFLICT(key) DO UPDATE SET value='4'");
+                }
+                $pdo->exec('COMMIT');
+            } catch (\Throwable $e) { $pdo->exec('ROLLBACK'); throw $e; }
+        }
         if ($pdo->query("SELECT value FROM meta WHERE key='extras_version'")->fetchColumn() !== '3') {
             $pdo->exec('BEGIN IMMEDIATE');
             try {
-                if ($pdo->query("SELECT value FROM meta WHERE key='extras_version'")->fetchColumn() !== '3') {
+                if ($pdo->query("SELECT value FROM meta WHERE key='market_version'")->fetchColumn() !== '4') {
+            $pdo->exec('BEGIN IMMEDIATE');
+            try {
+                if ($pdo->query("SELECT value FROM meta WHERE key='market_version'")->fetchColumn() !== '4') {
+                    self::seedMarket($pdo);
+                    $pdo->exec("INSERT INTO meta(key,value) VALUES('market_version','4') ON CONFLICT(key) DO UPDATE SET value='4'");
+                }
+                $pdo->exec('COMMIT');
+            } catch (\Throwable $e) { $pdo->exec('ROLLBACK'); throw $e; }
+        }
+        if ($pdo->query("SELECT value FROM meta WHERE key='extras_version'")->fetchColumn() !== '3') {
                     self::seedExtras($pdo);
                     $pdo->exec("INSERT INTO meta(key,value) VALUES('extras_version','3') ON CONFLICT(key) DO UPDATE SET value='3'");
                 }
                 $pdo->exec('COMMIT');
             } catch (\Throwable $e) { $pdo->exec('ROLLBACK'); throw $e; }
+        }
+    }
+
+    private static function seedMarket(PDO $pdo): void
+    {
+        $cols = array_column($pdo->query('PRAGMA table_info(parts)')->fetchAll(), 'name');
+        foreach (['system'=>"TEXT NOT NULL DEFAULT 'geral'",'application'=>"TEXT NOT NULL DEFAULT 'Aplicação geral'",'sale_cents'=>'INTEGER NOT NULL DEFAULT 0'] as $col=>$def)
+            if (!in_array($col,$cols,true)) $pdo->exec("ALTER TABLE parts ADD COLUMN $col $def");
+        $pdo->exec("UPDATE parts SET sale_cents=CAST(cost_cents*1.45 AS INTEGER) WHERE sale_cents=0");
+        $catalog = [
+            ['INJ-BICO4','Bico injetor multiponto (unidade)','carro',14,4,18900,'injecao','Carros flex 1.0–2.0, conferir código'],
+            ['INJ-BOMBA','Bomba de combustível elétrica','carro',6,3,42000,'injecao','Tanque interno, carros nacionais'],
+            ['INJ-SENSOR','Sensor de rotação / fase','carro',9,4,14500,'injecao','Diagnóstico com scanner incluso na troca'],
+            ['INJ-TBI','Corpo de borboleta eletrônico','carro',3,2,78000,'injecao','Recondicionado com garantia demo'],
+            ['INJ-MOTO','Bico injetor de moto','moto',11,4,16500,'injecao','CG, Titan, Fan, Bros e similares'],
+            ['INJ-PRESS','Regulador de pressão de combustível','ambos',8,3,9800,'injecao','Carro e moto injetados'],
+            ['CARB-KIT','Kit reparo de carburador','carro',7,3,8900,'carburado','Juntas, agulha, boia e giclês'],
+            ['CARB-COMPL','Carburador completo recondicionado','carro',2,1,65000,'carburado','Base de troca: deixe o velho e ganhe desconto'],
+            ['CARB-MOTO','Carburador de moto 150/160','moto',5,2,28900,'carburado','Base de troca aceita'],
+            ['CARB-GICLE','Jogo de giclês e agulha','ambos',16,6,4500,'carburado','Acerto de mistura na bancada'],
+            ['CARB-DIAF','Diafragma de carburador a vácuo','moto',4,3,7200,'carburado','Motos carburadas a vácuo'],
+            ['CARB-FILTRO','Filtro de combustível carburado','ambos',22,8,2900,'carburado','Linha de alimentação antiga'],
+        ];
+        $st = $pdo->prepare('INSERT OR IGNORE INTO parts(sku,name,zone,stock,min_stock,cost_cents,system,application,sale_cents) VALUES(?,?,?,?,?,?,?,?,?)');
+        foreach ($catalog as $p) $st->execute([$p[0],$p[1],$p[2],$p[3],$p[4],$p[5],$p[6],$p[7],(int)round($p[5]*1.45)]);
+        if ((int)$pdo->query('SELECT COUNT(*) FROM vehicle_offers')->fetchColumn() === 0) {
+            $pdo->prepare('INSERT INTO vehicle_offers(code,name,phone,zone,brand,model,year,km,condition,estimate_min_cents,estimate_max_cents,status,notes) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)')
+                ->execute(['COMPRA-DEMO','Vendedor Demonstração','81999990009','moto','Honda','Titan 160',2019,62000,'regular',980000,1240000,'avaliando','Exemplo fictício para o professor testar o painel.']);
         }
     }
 

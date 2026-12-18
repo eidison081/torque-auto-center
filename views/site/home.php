@@ -150,7 +150,11 @@
 ['/frota','Frota de empresas','Alerta de revisão por km e por data.'],
 ['/teia','Teia de fluxo','Blocos editáveis que o assistente obedece.'],
 ['/acompanhar','QR, garantia e PDF','Histórico escaneável, checklist de 50 itens e assinatura digital.'],
-['/painel/inteligencia','Inteligência do painel','Ranking, previsão, mapa de calor, fila e estoque preditivo.']] as [$href,$title,$desc]): ?>
+['/painel/inteligencia','Inteligência do painel','Ranking, previsão, mapa de calor, fila e estoque preditivo.'],
+['/compramos-seu-veiculo','Compramos seu veículo','Estima ano, km e estado; oferta registrada no painel.'],
+['/pecas','Peças injeção e carburado','Catálogo com estoque real e reserva com baixa.'],
+['/pecas#troca','Deixe a velha, pague menos','Troca da base: até −25% na peça nova.'],
+['/onde-estamos','Onde estamos','Mapa, endereço demonstrativo, redes sociais e CNPJ fictício.']] as [$href,$title,$desc]): ?>
 <a class="panel reveal" href="<?= $href ?>" style="text-decoration:none;color:inherit"><h3><?= e($title) ?></h3><p style="color:var(--mut)"><?= e($desc) ?></p></a>
 <?php endforeach; ?>
 </div></div></section>

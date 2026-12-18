@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace Torque\Controllers;
 use Torque\Core\Db;
-use Torque\Services\{BookingService, RevisionService, GarageService, ExtrasService};
+use Torque\Services\{BookingService, RevisionService, GarageService, ExtrasService, MarketService};
 
 final class SiteController
 {
@@ -171,6 +171,53 @@ final class SiteController
         $checkDone = count(array_filter($check, fn($i)=>$i['status']==='ok'));
         ob_start(); require dirname(__DIR__,2) . '/views/site/historico.php'; $content = ob_get_clean();
         self::render('Histórico do veículo', $content);
+    }
+
+    public static function compramos(): void
+    {
+        $offer = null;
+        ob_start(); require dirname(__DIR__,2) . '/views/site/mercado.php'; $content = ob_get_clean();
+        self::render('Compramos seu veículo', $content);
+    }
+    public static function compramosStore(): void
+    {
+        if (!empty($_POST['website'])) { flash('Oferta enviada. Obrigado!'); redirect('/compramos-seu-veiculo'); }
+        if (!rate_limit('offer:' . ($_SERVER['REMOTE_ADDR'] ?? ''), 10, 3600)) { flash('Muitas ofertas seguidas. Tenta daqui a pouco.','err'); redirect('/compramos-seu-veiculo'); }
+        try { $offer = MarketService::submitVehicleOffer($_POST); }
+        catch (\Throwable $e) { flash($e->getMessage(),'err'); redirect('/compramos-seu-veiculo'); }
+        ob_start(); require dirname(__DIR__,2) . '/views/site/mercado.php'; $content = ob_get_clean();
+        self::render('Faixa estimada do teu veículo', $content);
+    }
+    public static function pecas(): void
+    {
+        $system = (string)($_GET['sistema'] ?? ''); $zone = (string)($_GET['zona'] ?? ''); $q = (string)($_GET['q'] ?? '');
+        $parts = MarketService::catalog($system,$zone,$q); $allParts = MarketService::catalog();
+        $reserved = null; $trade = null;
+        ob_start(); require dirname(__DIR__,2) . '/views/site/pecas.php'; $content = ob_get_clean();
+        self::render('Peças de injeção e carburado', $content);
+    }
+    public static function pecasReservar(): void
+    {
+        if (!rate_limit('part:' . ($_SERVER['REMOTE_ADDR'] ?? ''), 20, 3600)) { flash('Muitas reservas seguidas.','err'); redirect('/pecas'); }
+        try { $reserved = MarketService::reservePart($_POST); }
+        catch (\Throwable $e) { flash($e->getMessage(),'err'); redirect('/pecas'); }
+        $system='';$zone='';$q='';$parts=MarketService::catalog();$allParts=$parts;$trade=null;
+        ob_start(); require dirname(__DIR__,2) . '/views/site/pecas.php'; $content = ob_get_clean();
+        self::render('Peça reservada', $content);
+    }
+    public static function pecasTroca(): void
+    {
+        if (!rate_limit('trade:' . ($_SERVER['REMOTE_ADDR'] ?? ''), 20, 3600)) { flash('Muitas simulações seguidas.','err'); redirect('/pecas#troca'); }
+        try { $trade = MarketService::tradeIn($_POST); }
+        catch (\Throwable $e) { flash($e->getMessage(),'err'); redirect('/pecas#troca'); }
+        $system='';$zone='';$q='';$parts=MarketService::catalog();$allParts=$parts;$reserved=null;
+        ob_start(); require dirname(__DIR__,2) . '/views/site/pecas.php'; $content = ob_get_clean();
+        self::render('Desconto da troca da base', $content);
+    }
+    public static function ondeEstamos(): void
+    {
+        ob_start(); require dirname(__DIR__,2) . '/views/site/onde-estamos.php'; $content = ob_get_clean();
+        self::render('Onde estamos', $content);
     }
     public static function contact(): void
     {

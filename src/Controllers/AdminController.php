@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace Torque\Controllers;
 use Torque\Core\Db;
-use Torque\Services\{FinanceService, GarageService, ExtrasService};
+use Torque\Services\{FinanceService, GarageService, ExtrasService, MarketService};
 
 final class AdminController
 {
@@ -32,6 +32,15 @@ final class AdminController
         $next = $pdo->prepare("SELECT a.*,c.name customer,s.name service,m.name mechanic FROM appointments a JOIN customers c ON c.id=a.customer_id JOIN services s ON s.id=a.service_id JOIN mechanics m ON m.id=a.mechanic_id WHERE (a.date>? OR (a.date=? AND a.start_time>=?)) AND a.status<>'cancelado' ORDER BY a.date,a.start_time LIMIT 8");
         $next->execute([$today,$today,(new \DateTimeImmutable('now',$tz))->format('H:i')]);
         self::page('dashboard','Painel da oficina',['k'=>$k,'fin'=>$fin,'byStage'=>$byStage,'months'=>$months,'next'=>$next->fetchAll()]);
+    }
+    public static function mercado(): void
+    { self::page('mercado','Mercado Torque',['board'=>MarketService::adminBoard()]); }
+    public static function mercadoStatus(): void
+    {
+        try { MarketService::updateStatus((string)($_POST['kind'] ?? ''),(int)($_POST['id'] ?? 0),(string)($_POST['status'] ?? ''));
+            flash('Mercado atualizado.'); }
+        catch (\Throwable $e) { flash($e->getMessage(),'err'); }
+        redirect('/painel/mercado');
     }
     public static function inteligencia(): void
     {
