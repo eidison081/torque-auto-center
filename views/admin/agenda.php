@@ -14,7 +14,7 @@
 <?php elseif($orderId): ?><span class="badge ok">Ordem #<?= (int)$orderId ?></span>
 <?php elseif($a['status']==='confirmado'): ?><form class="inline" method="post" action="/painel/agenda/converter"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$a['id'] ?>"><button class="btn small">Converter em ordem</button></form>
 <?php endif; ?>
-<?php foreach(['concluido'=>'Concluir','cancelado'=>'Cancelar'] as $st=>$l): if($a['status']!==$st): ?>
-<form class="inline" method="post" action="/painel/agenda/status"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$a['id'] ?>"><input type="hidden" name="status" value="<?= $st ?>"><button class="btn small ghost"><?= $l ?></button></form>
-<?php endif; endforeach; ?></td></tr><?php endforeach; ?></table></div>
+<?php if($a['status']==='confirmado'): ?>
+<form class="inline" method="post" action="/painel/agenda/status"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$a['id'] ?>"><input type="hidden" name="status" value="cancelado"><button class="btn small ghost">Cancelar</button></form>
+<?php endif; ?></td></tr><?php endforeach; ?></table></div>
 </div></section>

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace Torque\Services;
 use Torque\Core\Db;
+use PDO;
 
 /** Financeiro em centavos inteiros: saldo, estorno, idempotência, orçamento+itens. */
 final class FinanceService
@@ -59,6 +60,16 @@ final class FinanceService
         } catch (\Throwable $e) { $pdo->exec('ROLLBACK'); throw $e; }
     }
 
+    /** Invalida aceites anteriores (clique/assinatura) dentro da transação
+        corrente: orçamento novo nunca herda aprovação de valor antigo. */
+    public static function invalidateApprovals(PDO $pdo, int $orderId, string $reason): void
+    {
+        $pdo->prepare("UPDATE budget_approvals SET status='invalidada',invalidated_at=CURRENT_TIMESTAMP,invalidation_reason=? WHERE order_id=? AND status='valida'")
+            ->execute([$reason,$orderId]);
+        $pdo->prepare("UPDATE signatures SET status='invalidada' WHERE order_id=? AND status='valida'")
+            ->execute([$orderId]);
+    }
+
     public static function setBudget(int $orderId, int $cents, ?array $items = null): void
     {
         if ($cents < 0) throw new \InvalidArgumentException('Orçamento inválido.');
@@ -73,6 +84,8 @@ final class FinanceService
             }
             if ($cents < self::netPaidForOrder($orderId))
                 throw new \RuntimeException('Orçamento menor que o já pago líquido.');
+            if ((int)$order['budget_approved'] === 1 && ($cents !== (int)$order['budget_cents'] || $items !== null))
+                self::invalidateApprovals($pdo, $orderId, 'Orçamento alterado após o aceite; novo aceite necessário.');
             $pdo->prepare('UPDATE orders SET budget_cents=?,budget_approved=0,benefits_applied=0,updated_at=CURRENT_TIMESTAMP WHERE id=?')
                 ->execute([$cents,$orderId]);
             if ($items !== null) {

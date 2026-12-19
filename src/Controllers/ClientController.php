@@ -27,7 +27,7 @@ final class ClientController
             [$code,$phone] = $_SESSION['client_order'];
             $order = self::orderByCodePhone($code,$phone);
         }
-        $items = $payments = $events = []; $checklist = []; $warranty = null; $club = null; $signature = null; $queue = null;
+        $items = $payments = $events = []; $checklist = []; $warranty = null; $club = null; $signature = null; $approval = null; $queue = null;
         if ($order) {
             $st = Db::pdo()->prepare('SELECT * FROM order_items WHERE order_id=?'); $st->execute([$order['id']]); $items = $st->fetchAll();
             $st = Db::pdo()->prepare('SELECT * FROM payments WHERE order_id=? ORDER BY paid_at,id'); $st->execute([$order['id']]); $payments = $st->fetchAll();
@@ -35,7 +35,7 @@ final class ClientController
             $checklist = ExtrasService::checklistFor((int)$order['id']);
             $warranty = ExtrasService::warrantyFor((int)$order['id']);
             $club = ExtrasService::clubForCustomer((int)$order['customer_id']);
-            $signature = ExtrasService::signatureFor((int)$order['id']);
+            $signature = ExtrasService::signatureFor((int)$order['id']); $approval = ExtrasService::approvalFor((int)$order['id']);
             foreach (ExtrasService::liftQueue() as $q) if ($q['code'] === $order['code']) $queue = $q;
         }
         ob_start(); require dirname(__DIR__,2) . '/views/client/index.php'; $content = ob_get_clean();
@@ -67,11 +67,10 @@ final class ClientController
         [$code,$phone] = $_SESSION['client_order'];
         $order = self::orderByCodePhone($code,$phone);
         if (!$order) redirect('/acompanhar');
-        if ((int)$order['budget_cents'] <= 0) { flash('Orçamento ainda não foi fechado pela oficina.', 'err'); redirect('/acompanhar'); }
-        if ($order['stage'] === 'cancelado') { flash('Ordem cancelada não aprova orçamento.', 'err'); redirect('/acompanhar'); }
-        Db::pdo()->prepare('UPDATE orders SET budget_approved=1,updated_at=CURRENT_TIMESTAMP WHERE id=?')->execute([$order['id']]);
-        GarageService::addEvent((int)$order['id'], 'Orçamento aprovado pelo cliente', 'Aprovação registrada pelo celular, na área do cliente.', null, 'Cliente');
-        flash('Orçamento aprovado. A oficina já pode seguir com o serviço.');
+        try { ExtrasService::approveByClick((int)$order['id'], (string)$order['customer_name']); }
+        catch (\Throwable $e) { flash($e->getMessage(), 'err'); redirect('/acompanhar'); }
+        GarageService::addEvent((int)$order['id'], 'Orçamento aprovado pelo cliente', 'Aprovação eletrônica por clique registrada na área do cliente, com o valor exato aprovado.', null, 'Cliente');
+        flash('Orçamento aprovado por clique. A oficina já pode seguir com o serviço.');
         redirect('/acompanhar');
     }
     /** Polling da área do cliente: etapa/eventos novos sem recarregar. */
@@ -130,7 +129,7 @@ final class ClientController
                 $st->execute([$order['appointment_id']]); $appt = $st->fetch() ?: null;
             }
             $r = ExtrasService::applyBenefits((int)$order['id'], $appt['date'] ?? null, $appt['start_time'] ?? null);
-            flash('Benefícios aplicados: ' . implode(', ', $r['detail'] ?: ['nenhum benefício disponível']) . '. Novo total ' . money($r['final_cents']) . '.');
+            flash('Benefícios aplicados: ' . implode(', ', $r['detail'] ?: ['nenhum benefício disponível']) . '. Novo total ' . money($r['final_cents']) . '. Se já tinhas aprovado o valor anterior, o aceite foi invalidado e precisa de nova aprovação do novo total.');
         } catch (\Throwable $e) { flash($e->getMessage(),'err'); }
         redirect('/acompanhar');
     }

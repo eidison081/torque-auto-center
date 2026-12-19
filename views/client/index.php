@@ -95,9 +95,9 @@ Código de indicação: <b><?= e($club['referral_code'] ?? '—') ?></b> (amigo 
 <div class="panel" style="margin-top:26px"><h3>Benefícios no orçamento</h3>
 <p style="color:var(--mut)">Indicação, crédito do clube e desconto fora de pico aplicados de verdade sobre o orçamento, uma única vez, com registro auditável.</p>
 <form method="post" action="/acompanhar/beneficios"><?= csrf_field() ?><button class="btn small">Aplicar meus benefícios</button></form></div>
-<div class="panel" style="margin-top:26px"><h3>Assinatura de aprovação</h3>
-<p style="color:var(--mut)">Aceite eletrônico registrado com data, hora e valor aprovado — sem certificação digital.</p>
-<?php if (!empty($signature)): ?><p>✅ Assinado por <b><?= e($signature['name']) ?></b> em <?= date('d/m/Y H:i',strtotime($signature['signed_at'])) ?></p><?php endif; ?>
+<div class="panel" style="margin-top:26px"><h3>Aprovação do orçamento</h3>
+<p style="color:var(--mut)">Dois jeitos, os dois registrados com data, hora e valor exato aprovado: <b>aprovação por clique</b> (botão abaixo) ou <b>aceite com assinatura desenhada</b> (quadro abaixo). Nenhum dos dois é certificação digital. Se o orçamento mudar depois do aceite, ele é invalidado e pedimos nova aprovação.</p>
+<?php if (!empty($approval)): ?><p>✅ <?= $approval['method']==='clique' ? 'Aprovado por clique' : 'Aceito com assinatura desenhada' ?> por <b><?= e($approval['name']) ?></b> em <?= date('d/m/Y H:i',strtotime($approval['signed_at'])) ?> — valor <?= money((int)$approval['budget_cents']) ?></p><?php endif; ?>
 <form method="post" action="/acompanhar/assinar" id="sign-form"><?= csrf_field() ?>
 <label>Teu nome <input name="name" required placeholder="Nome completo"></label>
 <canvas id="sign-pad" width="640" height="180" aria-label="Área de assinatura"></canvas>
@@ -107,7 +107,7 @@ Código de indicação: <b><?= e($club['referral_code'] ?? '—') ?></b> (amigo 
 
 <div class="actions">
 <?php if (!$order['budget_approved'] && (int)$order['budget_cents']>0): ?>
-<form method="post" action="/acompanhar/aprovar"><?= csrf_field() ?><button class="btn">Aprovar orçamento</button></form>
+<form method="post" action="/acompanhar/aprovar"><?= csrf_field() ?><button class="btn">Aprovar orçamento por clique</button></form>
 <?php elseif ($order['budget_approved']): ?><span class="badge ok">Orçamento aprovado</span><?php endif; ?>
 <a class="btn ghost" href="/acompanhar/calendario.ics">Baixar lembrete (.ics)</a>
 <a class="btn ghost" href="https://wa.me/5581999990000?text=Ol%C3%A1%2C%20sobre%20a%20ordem%20<?= e($order['code']) ?>" target="_blank" rel="noopener">WhatsApp demonstrativo</a>

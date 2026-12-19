@@ -261,6 +261,68 @@ Db::resetForTests(); $pdo5=Db::pdo();
 ok($pdo5->query("SELECT value FROM meta WHERE key='audit_version'")->fetchColumn()==='5','migração v5 registrada');
 ok((int)$pdo5->query("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='uq_orders_appointment'")->fetchColumn()===1,'índice único anti-dupla ordem');
 
+
+// ===== Correções finais: bancos, chave, agenda, aceites =====
+// 1. demo e produção não usam o mesmo arquivo; produção exige caminho explícito
+putenv('TORQUE_DB'); // limpa sobrescrita só para resolver caminhos (conexão atual intacta)
+$demoPath=Db::resolvePath(true);
+ok(str_ends_with($demoPath,'torque-demo.sqlite'),'banco demo exclusivo (torque-demo.sqlite)');
+throws(fn()=>Db::resolvePath(false),'produção sem caminho de banco recusada');
+putenv('TORQUE_PRODUCTION_DB='.sys_get_temp_dir().'/torque-prod-teste.sqlite');
+ok(Db::resolvePath(false)!==$demoPath,'banco produção diferente do demo');
+putenv('TORQUE_PRODUCTION_DB='.$demoPath);
+throws(fn()=>Db::resolvePath(false),'produção apontando para o banco demo recusada');
+putenv('TORQUE_PRODUCTION_DB');
+putenv('TORQUE_DB='.$db); // restaura sobrescrita explícita dos testes
+ok(Db::resolvePath(true)===$db && Db::resolvePath(false)===$db,'TORQUE_DB explícito continua funcionando (testes)');
+// 2. produção recusa sem chave / com chave demo; com chave própria sobe sem dados fictícios
+$prodDb=sys_get_temp_dir().'/torque-prod-'.bin2hex(random_bytes(3)).'.sqlite';
+$runProd=function(array $env) use($prodDb){
+    $cmd='cd '.escapeshellarg(dirname(__DIR__)).' && env -i PATH='.escapeshellarg(getenv('PATH')).' HOME='.escapeshellarg(getenv('HOME')?:'/tmp');
+    foreach($env as $k=>$v) $cmd.=' '.escapeshellarg("$k=$v");
+    $cmd.=' php -r '.escapeshellarg('require "src/Core/Helpers.php"; spl_autoload_register(fn($c)=>str_starts_with($c,"Torque\\\\")&&is_file($f="src/".str_replace("\\\\","/",substr($c,7)).".php")?require $f:null); $p=\Torque\Core\Db::pdo(); echo (int)$p->query("SELECT COUNT(*) FROM customers")->fetchColumn(),"/",(int)$p->query("SELECT COUNT(*) FROM orders")->fetchColumn();').' 2>&1';
+    return shell_exec($cmd) ?? '';
+};
+$outNoKey=$runProd(['TORQUE_DEMO_MODE'=>'0','TORQUE_PRODUCTION_DB'=>$prodDb]);
+ok(str_contains($outNoKey,'TORQUE_APP_KEY'),'produção sem TORQUE_APP_KEY recusada');
+$outDemoKey=$runProd(['TORQUE_DEMO_MODE'=>'0','TORQUE_PRODUCTION_DB'=>$prodDb,'TORQUE_APP_KEY'=>'torque-demo-only-key-nao-usar-em-producao-2026']);
+ok(str_contains($outDemoKey,'TORQUE_APP_KEY'),'produção com chave demo recusada');
+$outProd=$runProd(['TORQUE_DEMO_MODE'=>'0','TORQUE_PRODUCTION_DB'=>$prodDb,'TORQUE_APP_KEY'=>bin2hex(random_bytes(24))]);
+ok(trim($outProd)==='0/0','produção sobe sem clientes/ordens fictícios');
+@unlink($prodDb); @unlink($prodDb.'-wal'); @unlink($prodDb.'-shm');
+// 5. agenda sem ação incompatível
+$agendaView=file_get_contents(dirname(__DIR__).'/views/admin/agenda.php');
+ok(!str_contains($agendaView,'Concluir') && str_contains($agendaView,'Converter em ordem') && str_contains($agendaView,'Cancelar'),
+   'agenda sem botão Concluir (receber = converter em ordem)');
+// 6/7. métodos de aceite registrados corretamente
+FinanceService::setBudget($conv['id'],90000);
+ExtrasService::approveByClick($conv['id'],'Cliente Conversão');
+$appr=ExtrasService::approvalFor($conv['id']);
+ok($appr && $appr['method']==='clique' && (int)$appr['budget_cents']===90000,'aprovação por clique registra método e valor exato');
+ok(ExtrasService::signatureFor($conv['id'])===null,'clique não é apresentado como assinatura desenhada');
+// 8/9. alterar orçamento invalida aceite e esconde assinatura antiga
+FinanceService::setBudget($conv['id'],95000);
+ok(ExtrasService::approvalFor($conv['id'])===null
+   && (int)$pdo5->query("SELECT COUNT(*) FROM budget_approvals WHERE order_id={$conv['id']} AND status='invalidada'")->fetchColumn()>=1,
+   'alteração do orçamento invalida aprovação anterior');
+ExtrasService::signApproval($conv['id'],'Cliente Conversão',makePng(true));
+$sig=ExtrasService::signatureFor($conv['id']);
+ok($sig && $sig['method']==='assinatura_desenhada' && (int)$sig['budget_cents']===95000,'assinatura desenhada registra método e valor exato');
+FinanceService::setBudget($conv['id'],99000);
+ok(ExtrasService::signatureFor($conv['id'])===null && ExtrasService::approvalFor($conv['id'])===null,
+   'assinatura antiga não aparece como aceite do orçamento novo');
+// 10. benefícios não alteram silenciosamente orçamento aprovado
+$convOrder=$pdo5->query("SELECT * FROM orders WHERE id={$conv['id']}")->fetch();
+$pdo5->prepare("INSERT INTO orders(code,customer_id,vehicle_id,service_id,mechanic_id,stage,budget_cents,budget_approved) VALUES('OS-BENEFICIO',?,?,9,3,'diagnostico',100000,0)")
+    ->execute([$convOrder['customer_id'],$convOrder['vehicle_id']]);
+$benOrderId=(int)$pdo5->lastInsertId();
+ExtrasService::approveByClick($benOrderId,'Cliente Conversão');
+$ben2=ExtrasService::applyBenefits($benOrderId,$date,'14:00');
+$benOrder=$pdo5->query("SELECT budget_cents,budget_approved FROM orders WHERE id=$benOrderId")->fetch();
+ok($ben2['final_cents']<100000 && (int)$benOrder['budget_approved']===0 && ExtrasService::approvalFor($benOrderId)===null,
+   'benefícios após aceite invalidam aprovação (novo aceite exigido)');
+ok($pdo5->query("SELECT value FROM meta WHERE key='final_version'")->fetchColumn()==='6','migração v6 registrada');
+
 @unlink($script); @unlink($db);
 echo "\n$pass passaram, $fail falharam\n";
 exit($fail?1:0);

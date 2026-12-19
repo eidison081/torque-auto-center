@@ -2,7 +2,9 @@
 
 Sistema PHP 8.2+ (MVC próprio, PDO, SQLite) de oficina para carro e moto.
 Demonstração fictícia para avaliação técnica: dados, pessoas, endereço, CNPJ,
-redes e WhatsApp são demonstrativos e estão sinalizados na interface.
+redes e WhatsApp são demonstrativos. A pedido do dono não há banner visual
+de demonstração na home; o caráter demonstrativo está documentado aqui, no
+rodapé ("painel sem senha, para o professor") e nos textos das páginas.
 
 Site publicado: https://torque-auto-center.ct.ws/
 Repositório: https://github.com/eidison081/torque-auto-center
@@ -21,8 +23,11 @@ Repositório: https://github.com/eidison081/torque-auto-center
   espera estimada por mecânico.
 - **Área do cliente**: código da ordem ou do agendamento + telefone, demo
   em um clique (`TORQUE-DEMO2026`), eventos com foto, orçamento e itens,
-  sinal/saldo, aprovação, aceite eletrônico com assinatura validada
-  (PNG real, dimensões e tinta; sem alegar certificação digital),
+  sinal/saldo, dois aceites distintos e registrados com valor exato:
+  aprovação eletrônica por clique e aceite com assinatura desenhada
+  validada (PNG real, dimensões e tinta; sem alegar certificação digital).
+  Alterar o orçamento ou aplicar benefícios depois do aceite invalida a
+  aprovação anterior e exige novo aceite do novo valor,
   benefícios aplicados (indicação 15%, crédito do clube, desconto fora
   de pico), checklist de 50 itens por zona, garantia emitida na entrega,
   avaliação após entrega, lembrete por km, PDF paginado e `.ics` com a
@@ -69,16 +74,32 @@ e os itens discriminados somam o orçamento.
 ## Modo demonstração × produção
 
 - **Demonstração** (padrão desta entrega): `TORQUE_DEMO_MODE=1` — painel
-  aberto para o professor, banner visível, banco só com dados fictícios.
+  aberto para o professor, banco exclusivo `database/torque-demo.sqlite`
+  só com dados fictícios e chave exclusiva de demonstração. Na primeira
+  abertura, se existir o banco legado `database/torque.sqlite` (versões
+  anteriores), ele é copiado para o banco demo preservando os dados e o
+  arquivo original.
 - **Produção**: defina no ambiente do servidor:
 
   ```bash
   TORQUE_DEMO_MODE=0
   TORQUE_ADMIN_USER=admin
   TORQUE_ADMIN_PASSWORD_HASH=<saída de password_hash('sua-senha', PASSWORD_DEFAULT)>
-  TORQUE_APP_KEY=<chave longa e aleatória>
+  TORQUE_APP_KEY=<chave própria, aleatória, mínimo 32 caracteres>
+  TORQUE_PRODUCTION_DB=/caminho/fora-da-raiz-publica/torque-producao.sqlite
   TORQUE_BASE_URL=https://seu-dominio
   ```
+
+  Sem `TORQUE_APP_KEY` válida (ou com a chave de demonstração) a aplicação
+  recusa iniciar em produção. Sem caminho explícito de banco
+  (`TORQUE_PRODUCTION_DB` ou `TORQUE_DB`) também recusa: produção nunca
+  usa o banco demo por acidente, o caminho não pode ser o arquivo demo nem
+  ficar dentro de `public/`, e nenhum cliente/veículo/ordem/pagamento
+  fictício é semeado (só schema e migrações). `TORQUE_DB` continua sendo a
+  sobrescrita explícita usada pelos testes e por ambientes configurados.
+  QRs antigos da demonstração, cifrados com a chave demo anterior,
+  continuam legíveis só no modo demo; em produção só a chave do ambiente
+  cifra/decifra o token de histórico.
 
   Todas as rotas `/painel/*` (GET e POST) passam a exigir login em
   `/painel/login`, com `password_verify`, regeneração de sessão, rate
@@ -98,12 +119,19 @@ internos, mensagens de erro sem detalhes internos.
 
 ## Banco e migrações
 
-SQLite via PDO (`database/torque.sqlite`, fora do ZIP de deploy para
-preservar o banco ao vivo). Migrações versionadas e idempotentes em
-`src/Core/Db.php` (`seed_version`, `market_version`, `extras_version` e
-`audit_version=5`), transacionais, preservando registros existentes:
+SQLite via PDO, bancos separados por modo (demo:
+`database/torque-demo.sqlite`; produção: caminho explícito fora da raiz
+pública; nenhum dos dois vai no ZIP de deploy, para preservar o banco ao
+vivo). Migrações versionadas e idempotentes em `src/Core/Db.php`
+(`seed_version`, `market_version`, `extras_version`, `audit_version=5` e
+`final_version=6`), transacionais, preservando registros existentes:
 tokens de histórico, estornos, resgates do clube, ledger de benefícios,
-índice único anti-dupla ordem por agendamento e idempotência de pagamento.
+índice único anti-dupla ordem por agendamento, idempotência de pagamento
+e histórico de aceites do orçamento (`budget_approvals`: método
+clique/assinatura desenhada, valor exato, hash do IP, status
+válida/invalidada). Na agenda, agendamento confirmado só pode ser
+cancelado ou recebido convertendo em ordem de serviço — não há ação
+"Concluir" na agenda; andamento e conclusão pertencem à ordem.
 
 ## Rodar local
 
@@ -122,11 +150,15 @@ em PHP puro.
 php tests/run.php   # banco temporário, não toca nos dados demonstrativos
 ```
 
-115 testes de comportamento: agendamento/concorrência/conversão, moeda,
-financeiro/estorno/idempotência, benefícios, QR (token, rotação,
-revogação, SVG local), assinatura (válida/vazia/corrompida), diagnóstico
-por zona, quiz, clube, frota, checklist, estoque/transições, mercado e
-migrações.
+131 testes de comportamento (contagem real da execução, não estimativa):
+agendamento/concorrência/conversão, moeda, financeiro/estorno/
+idempotência, benefícios, QR (token, rotação, revogação, SVG local),
+assinatura (válida/vazia/corrompida), diagnóstico por zona, quiz, clube,
+frota, checklist, estoque/transições, mercado, migrações, separação dos
+bancos demo/produção, produção sem chave recusada, produção sem dados
+fictícios, agenda sem "Concluir" e invalidação de aceites (clique e
+assinatura) ao alterar orçamento/aplicar benefícios. A suíte usa banco
+temporário via `TORQUE_DB` e não toca nos bancos demo/produção.
 
 ## Estrutura
 

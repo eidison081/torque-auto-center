@@ -120,13 +120,17 @@ final class SiteController
     {
         $demo = Db::pdo()->query("SELECT customer_id FROM orders WHERE code='TORQUE-DEMO2026'")->fetchColumn();
         $club = ExtrasService::clubForCustomer((int)$demo);
-        $date = (string)($_GET['data'] ?? date('Y-m-d', strtotime('+1 day')));
+        // Próximo dia válido (amanhã pode ser domingo: oficina fechada).
+        $nextValid = date('Y-m-d', strtotime('+1 day'));
+        for ($i = 1; $i <= 7 && !BookingService::validDate($nextValid); $i++)
+            $nextValid = date('Y-m-d', strtotime("+$i days"));
+        $date = (string)($_GET['data'] ?? $nextValid);
         $time = (string)($_GET['hora'] ?? '14:00');
-        if (!BookingService::validDate($date)) $date = date('Y-m-d', strtotime('+1 day'));
+        if (!BookingService::validDate($date)) $date = $nextValid;
         if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time)) $time = '14:00';
         $base = max(0, min(100000000, (int)($_GET['base'] ?? 0)));
         try { $dyn = ExtrasService::dynamicPrice($date, $time, $base); }
-        catch (\Throwable) { $dyn = ExtrasService::dynamicPrice(date('Y-m-d', strtotime('+1 day')), '14:00', $base); }
+        catch (\Throwable) { $dyn = ExtrasService::dynamicPrice($nextValid, '14:00', $base); }
         ob_start(); require dirname(__DIR__,2) . '/views/site/clube.php'; $content = ob_get_clean();
         self::render('Clube Torque', $content);
     }

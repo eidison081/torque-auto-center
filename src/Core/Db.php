@@ -6,12 +6,58 @@ use PDO;
 final class Db
 {
     private static ?PDO $pdo = null;
+    /** Caminho do banco: TORQUE_DB é sobrescrita explícita (testes/ambientes
+        configurados). Sem ela, demo e produção usam arquivos diferentes;
+        produção exige TORQUE_PRODUCTION_DB e nunca cai no banco demo. */
+    public static function resolvePath(?bool $demoMode = null): string
+    {
+        $cfg = torque_config();
+        $demo = $demoMode ?? (bool)($cfg['demo_mode'] ?? true);
+        $demoPath = (string)$cfg['db_demo'];
+        $explicit = getenv('TORQUE_DB') ?: '';
+        if ($explicit !== '') {
+            if (!$demo && self::samePath($explicit, $demoPath))
+                throw new \RuntimeException('Produção não pode usar o banco de demonstração.');
+            return $explicit;
+        }
+        if ($demo) return $demoPath;
+        $prod = trim((string)(getenv('TORQUE_PRODUCTION_DB') ?: ($cfg['db_production'] ?? '')));
+        if ($prod === '')
+            throw new \RuntimeException('Produção exige TORQUE_PRODUCTION_DB (ou TORQUE_DB) com o caminho explícito do banco de produção.');
+        if (self::samePath($prod, $demoPath) || self::samePath($prod, (string)$cfg['db_legacy']))
+            throw new \RuntimeException('O banco de produção precisa ser diferente do banco de demonstração.');
+        $public = dirname(__DIR__, 2) . '/public';
+        if (str_starts_with(self::normalizePath($prod), self::normalizePath($public) . '/'))
+            throw new \RuntimeException('O banco de produção não pode ficar dentro da raiz pública (public/).');
+        return $prod;
+    }
+    private static function normalizePath(string $path): string
+    {
+        if (!str_starts_with($path, '/')) $path = dirname(__DIR__, 2) . '/' . $path;
+        $parts = [];
+        foreach (explode('/', str_replace('\\', '/', $path)) as $part) {
+            if ($part === '' || $part === '.') continue;
+            if ($part === '..') { array_pop($parts); continue; }
+            $parts[] = $part;
+        }
+        return '/' . implode('/', $parts);
+    }
+    private static function samePath(string $a, string $b): bool
+    { return self::normalizePath($a) === self::normalizePath($b); }
+
     public static function pdo(): PDO
     {
         if (self::$pdo) return self::$pdo;
-        $path = getenv('TORQUE_DB') ?: dirname(__DIR__, 2) . '/database/torque.sqlite';
+        $path = self::resolvePath();
         $dir = dirname($path);
         if (!is_dir($dir)) mkdir($dir, 0775, true);
+        // Preserva os dados já publicados: na primeira abertura do banco demo
+        // novo, copia o banco legado (torque.sqlite) sem apagar o original.
+        $cfg = torque_config();
+        if (!getenv('TORQUE_DB') && ($cfg['demo_mode'] ?? true)
+            && !is_file($path) && is_file((string)$cfg['db_legacy'])) {
+            copy((string)$cfg['db_legacy'], $path);
+        }
         $pdo = new PDO('sqlite:' . $path, null, null, [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
@@ -27,6 +73,7 @@ final class Db
 
     private static function migrate(PDO $pdo): void
     {
+        $demoSeed = (bool)(torque_config()['demo_mode'] ?? true);
         $pdo->exec("CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)");
         $schema = [
         "CREATE TABLE IF NOT EXISTS mechanics(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,role TEXT NOT NULL,zone TEXT NOT NULL CHECK(zone IN('carro','moto','ambos')),skills TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1,work_days TEXT NOT NULL DEFAULT '1,2,3,4,5,6',start_time TEXT NOT NULL DEFAULT '08:00',end_time TEXT NOT NULL DEFAULT '18:00',lunch_start TEXT NOT NULL DEFAULT '12:00',lunch_end TEXT NOT NULL DEFAULT '13:00',photo TEXT NOT NULL DEFAULT 'equipe.webp')",
@@ -64,13 +111,16 @@ final class Db
         ];
         foreach ($schema as $sql) $pdo->exec($sql);
         // v2: eventos da garagem viva em bancos já existentes (uma vez)
-        if ($pdo->query("SELECT value FROM meta WHERE key='seed_version'")->fetchColumn() === '1'
+        if ($demoSeed && $pdo->query("SELECT value FROM meta WHERE key='seed_version'")->fetchColumn() === '1'
             && (int)$pdo->query('SELECT COUNT(*) FROM order_events')->fetchColumn() === 0) {
             self::seedEvents($pdo);
             $pdo->exec("UPDATE meta SET value='2' WHERE key='seed_version'");
         }
         $v = $pdo->query("SELECT value FROM meta WHERE key='seed_version'")->fetchColumn();
-        if ($v !== '1' && $v !== '2') {
+        if (!$demoSeed) {
+            // Produção: schema/migrações apenas, nenhum registro fictício.
+            $pdo->exec("INSERT INTO meta(key,value) VALUES('seed_version','production'),('market_version','production'),('extras_version','production') ON CONFLICT(key) DO NOTHING");
+        } elseif ($v !== '1' && $v !== '2') {
             $pdo->exec('BEGIN IMMEDIATE');
             try {
                 $v = $pdo->query("SELECT value FROM meta WHERE key='seed_version'")->fetchColumn();
@@ -78,20 +128,22 @@ final class Db
                 $pdo->exec('COMMIT');
             } catch (\Throwable $e) { $pdo->exec('ROLLBACK'); throw $e; }
         }
-        if ($pdo->query("SELECT value FROM meta WHERE key='market_version'")->fetchColumn() !== '4') {
+        self::ensureMarketColumns($pdo); self::ensureExtrasColumns($pdo);
+        if ($demoSeed && $pdo->query("SELECT value FROM meta WHERE key='market_version'")->fetchColumn() !== '4') {
             $pdo->exec('BEGIN IMMEDIATE');
             try {
-                if ($pdo->query("SELECT value FROM meta WHERE key='market_version'")->fetchColumn() !== '4') {
+                self::ensureMarketColumns($pdo); self::ensureExtrasColumns($pdo);
+        if ($demoSeed && $pdo->query("SELECT value FROM meta WHERE key='market_version'")->fetchColumn() !== '4') {
                     self::seedMarket($pdo);
                     $pdo->exec("INSERT INTO meta(key,value) VALUES('market_version','4') ON CONFLICT(key) DO UPDATE SET value='4'");
                 }
                 $pdo->exec('COMMIT');
             } catch (\Throwable $e) { $pdo->exec('ROLLBACK'); throw $e; }
         }
-        if ($pdo->query("SELECT value FROM meta WHERE key='extras_version'")->fetchColumn() !== '3') {
+        if ($demoSeed && $pdo->query("SELECT value FROM meta WHERE key='extras_version'")->fetchColumn() !== '3') {
             $pdo->exec('BEGIN IMMEDIATE');
             try {
-                if ($pdo->query("SELECT value FROM meta WHERE key='extras_version'")->fetchColumn() !== '3') {
+                if ($demoSeed && $pdo->query("SELECT value FROM meta WHERE key='extras_version'")->fetchColumn() !== '3') {
                     self::seedExtras($pdo);
                     $pdo->exec("INSERT INTO meta(key,value) VALUES('extras_version','3') ON CONFLICT(key) DO UPDATE SET value='3'");
                 }
@@ -99,6 +151,7 @@ final class Db
             } catch (\Throwable $e) { $pdo->exec('ROLLBACK'); throw $e; }
         }
         self::migrateAudit($pdo);
+        self::migrateFinal($pdo);
     }
 
     /** Migração v5 (auditoria): idempotente, transacional, preserva registros. */
@@ -149,11 +202,69 @@ final class Db
         } catch (\Throwable $e) { $pdo->exec('ROLLBACK'); throw $e; }
     }
 
-    private static function seedMarket(PDO $pdo): void
+    /** Migração v6: histórico de aprovações (clique × assinatura desenhada),
+        com invalidação quando o orçamento muda. Idempotente/transacional. */
+    private static function migrateFinal(PDO $pdo): void
+    {
+        if ($pdo->query("SELECT value FROM meta WHERE key='final_version'")->fetchColumn() === '6') return;
+        $pdo->exec('BEGIN IMMEDIATE');
+        try {
+            if ($pdo->query("SELECT value FROM meta WHERE key='final_version'")->fetchColumn() === '6') { $pdo->exec('COMMIT'); return; }
+            $cols = array_column($pdo->query('PRAGMA table_info(signatures)')->fetchAll(), 'name');
+            if (!in_array('method', $cols, true))
+                $pdo->exec("ALTER TABLE signatures ADD COLUMN method TEXT NOT NULL DEFAULT 'assinatura_desenhada'");
+            if (!in_array('status', $cols, true))
+                $pdo->exec("ALTER TABLE signatures ADD COLUMN status TEXT NOT NULL DEFAULT 'valida'");
+            $pdo->exec("CREATE TABLE IF NOT EXISTS budget_approvals(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                order_id INTEGER NOT NULL REFERENCES orders(id),
+                method TEXT NOT NULL CHECK(method IN('clique','assinatura_desenhada')),
+                name TEXT NOT NULL, budget_cents INTEGER NOT NULL,
+                signature TEXT, ip_hash TEXT,
+                status TEXT NOT NULL DEFAULT 'valida' CHECK(status IN('valida','invalidada')),
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                invalidated_at TEXT, invalidation_reason TEXT)");
+            $pdo->exec('CREATE INDEX IF NOT EXISTS idx_approvals_order ON budget_approvals(order_id,status,created_at)');
+            // Backfill: assinatura antiga só vira aceite válido se o valor bate
+            // com o orçamento atual aprovado; senão entra já invalidada.
+            $rows = $pdo->query('SELECT s.*,o.budget_cents current_cents,o.budget_approved FROM signatures s JOIN orders o ON o.id=s.order_id')->fetchAll();
+            $ins = $pdo->prepare('INSERT INTO budget_approvals(order_id,method,name,budget_cents,signature,ip_hash,status,created_at,invalidated_at,invalidation_reason) VALUES(?,?,?,?,?,?,?,?,?,?)');
+            foreach ($rows as $r) {
+                $valid = (int)$r['budget_approved'] === 1 && $r['budget_cents'] !== null
+                    && (int)$r['budget_cents'] === (int)$r['current_cents'];
+                $ins->execute([$r['order_id'],'assinatura_desenhada',$r['name'],
+                    (int)($r['budget_cents'] ?? $r['current_cents']),$r['signature'],$r['ip_hash'] ?? null,
+                    $valid ? 'valida' : 'invalidada', $r['signed_at'],
+                    $valid ? null : date('Y-m-d H:i:s'),
+                    $valid ? null : 'Orçamento atual difere do valor assinado (migração v6).']);
+                if (!$valid) $pdo->prepare("UPDATE signatures SET status='invalidada' WHERE id=?")->execute([$r['id']]);
+            }
+            // Ordens já aprovadas antes da v6 (ex.: demo) ganham o registro do
+            // aceite vigente pelo valor atual, para a interface ser coerente.
+            $legacy = $pdo->query("SELECT o.id,o.budget_cents,o.updated_at,c.name FROM orders o JOIN customers c ON c.id=o.customer_id
+                WHERE o.budget_approved=1 AND o.budget_cents>0 AND o.stage<>'cancelado'
+                AND NOT EXISTS (SELECT 1 FROM budget_approvals a WHERE a.order_id=o.id AND a.status='valida')")->fetchAll();
+            $insLegacy = $pdo->prepare("INSERT INTO budget_approvals(order_id,method,name,budget_cents,ip_hash,created_at) VALUES(?,'clique',?,?,NULL,?)");
+            foreach ($legacy as $r) $insLegacy->execute([$r['id'],$r['name'],$r['budget_cents'],$r['updated_at']]);
+            $pdo->exec("INSERT INTO meta(key,value) VALUES('final_version','6') ON CONFLICT(key) DO UPDATE SET value='6'");
+            $pdo->exec('COMMIT');
+        } catch (\Throwable $e) { $pdo->exec('ROLLBACK'); throw $e; }
+    }
+
+    private static function ensureMarketColumns(PDO $pdo): void
     {
         $cols = array_column($pdo->query('PRAGMA table_info(parts)')->fetchAll(), 'name');
         foreach (['system'=>"TEXT NOT NULL DEFAULT 'geral'",'application'=>"TEXT NOT NULL DEFAULT 'Aplicação geral'",'sale_cents'=>'INTEGER NOT NULL DEFAULT 0'] as $col=>$def)
             if (!in_array($col,$cols,true)) $pdo->exec("ALTER TABLE parts ADD COLUMN $col $def");
+    }
+    private static function ensureExtrasColumns(PDO $pdo): void
+    {
+        $cols = array_column($pdo->query('PRAGMA table_info(customers)')->fetchAll(), 'name');
+        if (!in_array('referral_code', $cols, true)) $pdo->exec('ALTER TABLE customers ADD COLUMN referral_code TEXT');
+    }
+    private static function seedMarket(PDO $pdo): void
+    {
+        self::ensureMarketColumns($pdo);
         $pdo->exec("UPDATE parts SET sale_cents=CAST(cost_cents*1.45 AS INTEGER) WHERE sale_cents=0");
         $catalog = [
             ['INJ-BICO4','Bico injetor multiponto (unidade)','carro',14,4,18900,'injecao','Carros flex 1.0–2.0, conferir código'],
@@ -179,9 +290,7 @@ final class Db
 
     private static function seedExtras(PDO $pdo): void
     {
-        // referral_code em customers (bancos existentes)
-        $cols = array_column($pdo->query('PRAGMA table_info(customers)')->fetchAll(), 'name');
-        if (!in_array('referral_code', $cols, true)) $pdo->exec('ALTER TABLE customers ADD COLUMN referral_code TEXT');
+        self::ensureExtrasColumns($pdo);
         foreach ($pdo->query('SELECT id FROM customers WHERE referral_code IS NULL')->fetchAll() as $c)
             $pdo->prepare('UPDATE customers SET referral_code=? WHERE id=?')->execute(['TORQUE' . str_pad((string)$c['id'], 4, '0', STR_PAD_LEFT), $c['id']]);
         if ((int)$pdo->query('SELECT COUNT(*) FROM flow_blocks')->fetchColumn() === 0) {

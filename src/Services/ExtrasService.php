@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace Torque\Services;
 use Torque\Core\Db;
+use PDO;
 
 /** Módulos extras Torque (sem modo TV): diagnóstico, clube, frota, inteligência, teia. */
 final class ExtrasService
@@ -9,6 +10,12 @@ final class ExtrasService
     /** Token de histórico: 128 bits aleatórios, só o hash fica legível no banco;
         o texto puro fica cifrado (AES-256-GCM, chave do ambiente) para gerar o QR. */
     private static function tokenKey(): string { return hash('sha256', (string)(torque_config()['app_key'] ?? 'torque'), true); }
+    /** Compatibilidade só na demo: QRs cifrados com a chave demo antiga
+        continuam legíveis; produção nunca usa chave conhecida. */
+    private static function legacyDemoKey(): ?string
+    {
+        return demo_mode() ? hash('sha256', 'torque-demo-key-troque-em-producao-2026', true) : null;
+    }
     public static function issueHistoryToken(int $orderId, bool $rotate = false): string
     {
         $pdo = Db::pdo();
@@ -19,6 +26,8 @@ final class ExtrasService
             $raw = base64_decode((string)$row['history_token_enc'], true);
             if ($raw && strlen($raw) > 28) {
                 $plain = openssl_decrypt(substr($raw,28), 'aes-256-gcm', self::tokenKey(), OPENSSL_RAW_DATA, substr($raw,0,12), substr($raw,12,16));
+                if (!$plain && self::legacyDemoKey())
+                    $plain = openssl_decrypt(substr($raw,28), 'aes-256-gcm', self::legacyDemoKey(), OPENSSL_RAW_DATA, substr($raw,0,12), substr($raw,12,16));
                 if ($plain) return $plain;
             }
         }
@@ -445,19 +454,46 @@ final class ExtrasService
         return $bin;
     }
 
-    /** Aceite eletrônico registrado (sem alegar certificação digital) + aprovação, atômico. */
+    /** Validação comum dos dois aceites: ordem existe, não cancelada, orçamento fechado. */
+    private static function orderForApproval(PDO $pdo, int $orderId): array
+    {
+        $st = $pdo->prepare('SELECT * FROM orders WHERE id=?'); $st->execute([$orderId]); $order = $st->fetch();
+        if (!$order) throw new \RuntimeException('Ordem não encontrada.');
+        if ($order['stage'] === 'cancelado') throw new \RuntimeException('Ordem cancelada não aprova orçamento.');
+        if ((int)$order['budget_cents'] <= 0) throw new \RuntimeException('Orçamento ainda não fechado — nada para aprovar.');
+        return $order;
+    }
+
+    /** Aprovação eletrônica por clique: confirmação expressa do valor exato,
+        registrada com método/data/hora/hash do IP. Não é assinatura manuscrita. */
+    public static function approveByClick(int $orderId, string $name): void
+    {
+        $name = trim($name); if ($name === '') throw new \RuntimeException('Aprovação sem identificação do cliente.');
+        $pdo = Db::pdo(); $pdo->exec('BEGIN IMMEDIATE');
+        try {
+            $order = self::orderForApproval($pdo, $orderId);
+            FinanceService::invalidateApprovals($pdo, $orderId, 'Substituída por novo aceite.');
+            $pdo->prepare("INSERT INTO budget_approvals(order_id,method,name,budget_cents,signature,ip_hash) VALUES(?,'clique',?,?,NULL,?)")
+                ->execute([$orderId, mb_substr($name,0,120), (int)$order['budget_cents'], hash('sha256', client_ip())]);
+            $pdo->prepare('UPDATE orders SET budget_approved=1,updated_at=CURRENT_TIMESTAMP WHERE id=?')->execute([$orderId]);
+            $pdo->exec('COMMIT');
+        } catch (\Throwable $e) { $pdo->exec('ROLLBACK'); throw $e; }
+    }
+
+    /** Aceite com assinatura desenhada: PNG validado de verdade, valor exato,
+        método identificado, sem alegar certificação digital. Atômico. */
     public static function signApproval(int $orderId, string $name, string $signatureData): void
     {
         $name = trim($name); if ($name === '') throw new \RuntimeException('Assina com teu nome.');
         self::validateSignaturePng($signatureData);
         $pdo = Db::pdo(); $pdo->exec('BEGIN IMMEDIATE');
         try {
-            $st = $pdo->prepare('SELECT * FROM orders WHERE id=?'); $st->execute([$orderId]); $order = $st->fetch();
-            if (!$order) throw new \RuntimeException('Ordem não encontrada.');
-            if ($order['stage'] === 'cancelado') throw new \RuntimeException('Ordem cancelada não aprova orçamento.');
-            if ((int)$order['budget_cents'] <= 0) throw new \RuntimeException('Orçamento ainda não fechado — nada para aprovar.');
-            $pdo->prepare('INSERT INTO signatures(order_id,name,signature,budget_cents,ip_hash) VALUES(?,?,?,?,?)
-                ON CONFLICT(order_id) DO UPDATE SET name=excluded.name,signature=excluded.signature,budget_cents=excluded.budget_cents,ip_hash=excluded.ip_hash,signed_at=CURRENT_TIMESTAMP')
+            $order = self::orderForApproval($pdo, $orderId);
+            FinanceService::invalidateApprovals($pdo, $orderId, 'Substituída por novo aceite.');
+            $pdo->prepare("INSERT INTO budget_approvals(order_id,method,name,budget_cents,signature,ip_hash) VALUES(?,'assinatura_desenhada',?,?,?,?)")
+                ->execute([$orderId, mb_substr($name,0,120), (int)$order['budget_cents'], $signatureData, hash('sha256', client_ip())]);
+            $pdo->prepare("INSERT INTO signatures(order_id,name,signature,budget_cents,ip_hash,method,status) VALUES(?,?,?,?,?,'assinatura_desenhada','valida')
+                ON CONFLICT(order_id) DO UPDATE SET name=excluded.name,signature=excluded.signature,budget_cents=excluded.budget_cents,ip_hash=excluded.ip_hash,method='assinatura_desenhada',status='valida',signed_at=CURRENT_TIMESTAMP")
                 ->execute([$orderId,mb_substr($name,0,120),$signatureData,(int)$order['budget_cents'],hash('sha256',client_ip())]);
             $pdo->prepare('UPDATE orders SET budget_approved=1,updated_at=CURRENT_TIMESTAMP WHERE id=?')->execute([$orderId]);
             $pdo->exec('COMMIT');
@@ -512,8 +548,10 @@ final class ExtrasService
             $final = $gross - $discount - $credit;
             if ($final < FinanceService::netPaidForOrder($orderId))
                 throw new \RuntimeException('Benefícios deixariam o orçamento abaixo do já pago.');
-            $pdo->prepare('UPDATE orders SET budget_cents=?,discount_cents=?,credit_cents=?,benefits_applied=1,updated_at=CURRENT_TIMESTAMP WHERE id=?')
-                ->execute([$final,$discount,$credit,$orderId]);
+            if ((int)$order['budget_approved'] === 1 && $final !== $gross)
+                FinanceService::invalidateApprovals($pdo, $orderId, 'Benefícios alteraram o valor após o aceite; novo aceite necessário.');
+            $pdo->prepare('UPDATE orders SET budget_cents=?,discount_cents=?,credit_cents=?,benefits_applied=1,budget_approved=?,updated_at=CURRENT_TIMESTAMP WHERE id=?')
+                ->execute([$final,$discount,$credit,((int)$order['budget_approved'] === 1 && $final !== $gross) ? 0 : (int)$order['budget_approved'],$orderId]);
             if ($discount + $credit > 0)
                 $pdo->prepare('INSERT INTO order_items(order_id,description,qty,amount_cents) VALUES(?,?,1,?)')
                     ->execute([$orderId,'Benefícios aplicados (' . implode(', ', $detail) . ')',-($discount+$credit)]);
@@ -522,9 +560,22 @@ final class ExtrasService
         } catch (\Throwable $e) { $pdo->exec('ROLLBACK'); throw $e; }
     }
 
+    /** Aceite válido vigente (qualquer método) somente se o valor aceito é
+        exatamente o orçamento atual aprovado. Aceite antigo não reaparece. */
+    public static function approvalFor(int $orderId): ?array
+    {
+        $st = Db::pdo()->prepare(
+            "SELECT a.method,a.name,a.budget_cents,a.created_at signed_at
+             FROM budget_approvals a JOIN orders o ON o.id=a.order_id
+             WHERE a.order_id=? AND a.status='valida' AND o.budget_approved=1
+               AND a.budget_cents=o.budget_cents
+             ORDER BY a.id DESC LIMIT 1");
+        $st->execute([$orderId]);
+        return $st->fetch() ?: null;
+    }
     public static function signatureFor(int $orderId): ?array
     {
-        $st = Db::pdo()->prepare('SELECT name,signed_at FROM signatures WHERE order_id=?'); $st->execute([$orderId]);
-        return $st->fetch() ?: null;
+        $a = self::approvalFor($orderId);
+        return ($a && $a['method'] === 'assinatura_desenhada') ? $a : null;
     }
 }
