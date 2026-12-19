@@ -545,7 +545,6 @@ textarea[name=items]{width:100%}
  .mega-hero img.bg,.marquee-track,.grain,.live-dot,.mega-in{animation:none!important}
  .zone:hover img,.zone-big:hover img,.mega-cta a:hover strong{transform:none!important}
 }
-.demo-banner{background:#2a1607;color:#ffb37a;border-bottom:1px solid #6b3410;text-align:center;padding:8px 14px;font-size:13px;font-weight:700}
 
 /* ===== Correções das capturas responsivas 320–1920 (19/12) =====
    Visto nas screenshots: medidor RPM sobrepunha MOTOR. no mobile,
@@ -565,4 +564,16 @@ textarea[name=items]{width:100%}
 @media(max-width:340px){
  .rpm{width:116px}
  .rpm-btn{font-size:11px;padding:8px 4px}
+}
+
+/* FERRO não pode ser comido pelo topo (print do Eidison 19/12):
+   hero cresce com o conteúdo em vez de altura fixa com overflow,
+   e a máscara das linhas ganha respiro no topo do glifo. */
+.mega-hero{height:auto;min-height:calc(100svh - 67px)}
+.mega-in{padding-top:44px}
+.mega-title .line{padding-top:.1em}
+@media(max-height:760px) and (min-width:761px){
+ .mega-title{font-size:clamp(54px,8.2vw,118px)}
+ .mega-word{font-size:clamp(56px,10.5vw,152px)}
+ .mega-in{padding-top:28px}
 }

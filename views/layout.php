@@ -26,7 +26,6 @@
 <a href="/simulador">Simulador</a><a href="/garagem">Garagem viva</a><a href="/pecas">Peças</a><a href="/compramos-seu-veiculo">Compramos seu veículo</a><a href="/onde-estamos">Onde estamos</a>
 <a href="/agendar">Agendar</a><a href="/acompanhar">Acompanhar</a><a href="/contato">Contato</a><a href="/painel">Painel</a>
 </nav></div></header>
-<?php if (demo_mode()): ?><div class="demo-banner" role="note">Ambiente de demonstração para avaliação — dados fictícios, painel aberto ao professor.</div><?php endif; ?>
 <?php if ($f = take_flash()): ?><div class="wrap"><div class="flash <?= $f[0]==='err'?'err':'' ?>" role="status"><?= e($f[1]) ?></div></div><?php endif; ?>
 <main><?= $content ?></main>
 <footer><div class="wrap">
