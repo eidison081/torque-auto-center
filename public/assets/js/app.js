@@ -1,5 +1,8 @@
 (function(){
 "use strict";
+// Hero: toque longo não abre menu da imagem (callout/drag/contextmenu)
+var heroBg=document.querySelector('.mega-hero img.bg');
+if(heroBg){['contextmenu','dragstart','selectstart'].forEach(function(ev){heroBg.addEventListener(ev,function(e){e.preventDefault();});});}
 var burger=document.querySelector('.burger'),nav=document.querySelector('nav.main');
 if(burger&&nav)burger.addEventListener('click',function(){var o=nav.classList.toggle('open');burger.setAttribute('aria-expanded',o);});
 // Agendamento: horários reais da API, descarta resposta antiga

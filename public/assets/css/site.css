@@ -12,7 +12,7 @@ nav.main a:hover{color:var(--ember)}.burger{display:none;margin-left:auto;backgr
 .btn:hover{background:var(--ember)}.btn.ghost{background:transparent;color:var(--text);border:2px solid var(--steel);clip-path:none}
 .btn.small{padding:8px 13px;font-size:13px}.demo-tag{background:#2a1607;color:var(--ember);border:1px solid #6b3608;padding:3px 8px;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
 .hero{position:relative;min-height:78vh;display:grid;align-items:end;overflow:hidden}
-.hero img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:saturate(1.05)}
+.hero img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:saturate(1.05);pointer-events:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
 .hero:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(8,8,10,.94) 0,rgba(8,8,10,.72) 48%,rgba(8,8,10,.12) 100%),linear-gradient(0deg,var(--bg),transparent 45%)}
 .hero-in{position:relative;z-index:2;padding:90px 0 70px}.eyebrow{color:var(--ember);font-weight:900;letter-spacing:.3em;text-transform:uppercase;font-size:12px}
 .hero h1{font-size:clamp(48px,8vw,104px);max-width:760px}.hero h1 em{color:var(--fire);font-style:normal}
@@ -72,7 +72,7 @@ section{padding:48px 0}.logo b{font-size:19px}.mobilebar{display:grid;grid-templ
 
 /* ===== HOME BIG (redesign 18/12) — imersivo, distinto de Clínica/Dominus ===== */
 .mega-hero{position:relative;height:calc(100svh - 67px);min-height:620px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;padding:0;background:#08080a}
-.mega-hero img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 38%;filter:saturate(1.12) contrast(1.06);transform:scale(1.04);animation:heroZoom 14s ease-out forwards}
+.mega-hero img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 38%;filter:saturate(1.12) contrast(1.06);transform:scale(1.04);animation:heroZoom 14s ease-out forwards;pointer-events:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
 @keyframes heroZoom{to{transform:scale(1)}}
 .mega-shade{position:absolute;inset:0;background:linear-gradient(0deg,rgba(5,5,7,.96) 4%,rgba(5,5,7,.55) 42%,rgba(5,5,7,.18) 68%,rgba(5,5,7,.45)),linear-gradient(90deg,rgba(5,5,7,.78),transparent 62%)}
 .mega-rail{position:absolute;top:22px;right:18px;z-index:3;writing-mode:vertical-rl;font-family:Oswald,Impact;font-size:13px;letter-spacing:.42em;color:rgba(242,237,230,.82);margin:0}

@@ -11,7 +11,7 @@
 <div class="cursor-ring" id="cursor-ring" aria-hidden="true"></div>
 
 <section class="mega-hero" id="hero">
-<img class="bg layer" data-depth="14" src="/assets/img/hero.webp" srcset="/assets/img/hero-mobile.webp 800w, /assets/img/hero.webp 1600w" sizes="100vw" alt="Oficina Torque: moto no elevador e carro com capô aberto, mecânicos trabalhando" fetchpriority="high">
+<img class="bg layer" draggable="false" data-depth="14" src="/assets/img/hero.webp" srcset="/assets/img/hero-mobile.webp 800w, /assets/img/hero.webp 1600w" sizes="100vw" alt="Oficina Torque: moto no elevador e carro com capô aberto, mecânicos trabalhando" fetchpriority="high">
 <div class="mega-shade layer" data-depth="6" aria-hidden="true"></div>
 <canvas class="sparks" id="sparks" aria-hidden="true"></canvas>
 <div class="grain" aria-hidden="true"></div>
