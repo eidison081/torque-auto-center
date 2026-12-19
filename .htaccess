@@ -11,7 +11,7 @@ RewriteRule ^public/assets/img/uploads/.*\.(php|phtml|phar|cgi|pl)$ - [F,L]
   Require all denied
 </FilesMatch>
 <IfModule mod_headers.c>
-  <FilesMatch "\.(webp|png|jpg|svg|ico|css|mp4)$">
+  <FilesMatch "\.(webp|png|jpg|svg|ico|css|mp4|mp3)$">
     Header set Cache-Control "public, max-age=2592000"
   </FilesMatch>
 </IfModule>

@@ -162,57 +162,54 @@ if(cv&&!reduced){
   requestAnimationFrame(tick);})();
 }
 // RPM interativo: segura pra acelerar, solta e cai pra marcha lenta.
-// Som de motor V8 sintetizado via WebAudio (sem arquivo externo), sincronizado
-// com a agulha: a frequência de explosão segue o RPM (rpm/60*4 = 60Hz na lenta,
-// ~530Hz no corte). Só nasce no gesto do usuário (pointerdown/tecla), como os
-// navegadores exigem. Reduced-motion: sem tremida/faísca extra e volume menor;
-// o som só toca enquanto a pessoa segura o botão de propósito.
+// Som REAL de motor (gravação enviada pelo dono, loop de 3s do giro alto em
+// /assets/audio/motor-acelera.mp3) via WebAudio: o playbackRate segue o RPM
+// da agulha (0.55 na lenta -> 1.25 no corte) e o volume acompanha a carga.
+// Pré-carrega quando o botão entra na tela; só toca no gesto do usuário.
+// Reduced-motion: sem tremida/faísca extra e volume menor.
 var btn=document.getElementById('rpm-btn'),needle=document.getElementById('rpm-needle'),
     val=document.getElementById('rpm-val'),heroEl=document.getElementById('hero');
 if(btn&&needle&&val){
  var rpm=900,holding=false,bars=document.querySelectorAll('.rpm-bars i');
- var AC=window.AudioContext||window.webkitAudioContext,actx=null,eng=null;
+ var AC=window.AudioContext||window.webkitAudioContext,actx=null,eng=null,engBuf=null,engLoading=false;
+ function engineLoad(){
+  if(!AC||engBuf||engLoading)return;engLoading=true;
+  if(!actx)actx=new AC();
+  fetch('/assets/audio/motor-acelera.mp3').then(function(r){
+   if(!r.ok)throw new Error(r.status);return r.arrayBuffer();
+  }).then(function(ab){return actx.decodeAudioData(ab);})
+  .then(function(buf){engBuf=buf;if(holding)engineStart();})
+  .catch(function(){engLoading=false;});
+ }
  function engineStart(){
   if(!AC)return;
-  if(!actx){
-   actx=new AC();
-   var master=actx.createGain();master.gain.value=0;
-   var comp=actx.createDynamicsCompressor();
-   comp.threshold.value=-18;comp.ratio.value=8;
-   master.connect(comp);comp.connect(actx.destination);
-   var lp=actx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=420;lp.Q.value=2.2;
-   lp.connect(master);
-   function osc(type,mult,gain){
-    var o=actx.createOscillator();o.type=type;o.frequency.value=60*mult;
-    var g=actx.createGain();g.gain.value=gain;
-    o.connect(g);g.connect(lp);o.start();
-    return{osc:o,mult:mult};
-   }
-   var voices=[osc('sawtooth',1,.55),osc('square',.5,.5),osc('sawtooth',2,.28),
-               osc('sawtooth',3,.14),osc('square',1.5,.18)];
-   // Ruído de escape: buffer de ruído branco por bandpass que abre com o giro
-   var len=actx.sampleRate*1.2,buf=actx.createBuffer(1,len,actx.sampleRate),
-       ch=buf.getChannelData(0);
-   for(var i=0;i<len;i++)ch[i]=Math.random()*2-1;
-   var noise=actx.createBufferSource();noise.buffer=buf;noise.loop=true;
-   var bp=actx.createBiquadFilter();bp.type='bandpass';bp.frequency.value=300;bp.Q.value=.8;
-   var ng=actx.createGain();ng.gain.value=.12;
-   noise.connect(bp);bp.connect(ng);ng.connect(master);noise.start();
-   eng={master:master,lp:lp,voices:voices,bp:bp,ng:ng};
-  }
+  if(!actx)actx=new AC();
   if(actx.state==='suspended')actx.resume();
+  if(!engBuf){engineLoad();return;}
+  if(eng)return;
+  var master=actx.createGain();master.gain.value=0;
+  var comp=actx.createDynamicsCompressor();
+  comp.threshold.value=-16;comp.ratio.value=6;
+  master.connect(comp);comp.connect(actx.destination);
+  var lp=actx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=900;lp.Q.value=.7;
+  lp.connect(master);
+  var src=actx.createBufferSource();src.buffer=engBuf;src.loop=true;
+  // pula priming/padding do MP3 pra o loop não clicar
+  src.loopStart=0.055;src.loopEnd=Math.max(0.2,engBuf.duration-0.055);
+  src.connect(lp);src.start(0,src.loopStart);
+  eng={master:master,lp:lp,src:src};
  }
  function engineSync(){
   if(!eng)return;
-  var t=actx.currentTime,f=rpm/60*4,load=holding?1:.45;
-  eng.voices.forEach(function(v){
-   v.osc.frequency.setTargetAtTime(f*v.mult,t,.03);});
-  eng.lp.frequency.setTargetAtTime(320+rpm*.42*load,t,.05);
-  eng.bp.frequency.setTargetAtTime(240+rpm*.24,t,.05);
-  eng.ng.gain.setTargetAtTime(.06+(rpm/8000)*.3*load,t,.06);
-  var vol=(holding||rpm>1100)?(reduced?.10:.16)*(0.45+0.55*(rpm/8000)):0;
-  eng.master.gain.setTargetAtTime(vol,t,vol>0?.06:.18);
+  var t=actx.currentTime,k=Math.max(0,Math.min(1,(rpm-900)/7050));
+  eng.src.playbackRate.setTargetAtTime(0.55*Math.pow(1.25/0.55,k),t,.04);
+  eng.lp.frequency.setTargetAtTime(700+rpm*.75*(holding?1:.55),t,.05);
+  var vol=(holding||rpm>1100)?(reduced?.22:.42)*(.35+.65*k):0;
+  eng.master.gain.setTargetAtTime(vol,t,vol>0?.05:.16);
  }
+ if('IntersectionObserver' in window){
+  new IntersectionObserver(function(es){if(es[0].isIntersecting)engineLoad();}).observe(btn);
+ }else engineLoad();
  function draw(){
   var deg=-8+Math.max(0,Math.min(8000,rpm))/8000*188;
   needle.setAttribute('transform','rotate('+deg.toFixed(1)+' 100 112)');
