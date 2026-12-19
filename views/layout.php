@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="/assets/css/site.css">
 </head>
 <body>
+<a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
 <header class="top"><div class="wrap top-in">
 <a class="logo" href="/"><span class="logo-mark">T</span><span><b>TORQUE</b><small>AUTO CENTER</small></span></a>
 <button class="burger" aria-expanded="false" aria-label="Abrir menu">Menu</button>
@@ -27,7 +28,7 @@
 <a href="/agendar">Agendar</a><a href="/acompanhar">Acompanhar</a><a href="/contato">Contato</a><a href="/painel">Painel</a>
 </nav></div></header>
 <?php if ($f = take_flash()): ?><div class="wrap"><div class="flash <?= $f[0]==='err'?'err':'' ?>" role="status"><?= e($f[1]) ?></div></div><?php endif; ?>
-<main><?= $content ?></main>
+<main id="conteudo" tabindex="-1"><?= $content ?></main>
 <footer><div class="wrap">
 <p><strong>TORQUE AUTO CENTER</strong> <span class="demo-tag">Demonstração fictícia</span></p>
 <p>Av. das Oficinas, 1000, esquina com Rua do Elevador — Cabo de Santo Agostinho/PE · CEP 54500-000 (endereço demonstrativo) · Seg a sáb, 8h–18h · <a href="/onde-estamos">Ver mapa</a></p>
