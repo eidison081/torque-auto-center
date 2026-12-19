@@ -46,7 +46,7 @@ $stages=['recebido','diagnostico','aguardando_peca','em_servico','pronto','entre
 <div class="table-wrap"><table><tr><th>Item</th><th>Qtd</th><th>Valor</th></tr>
 <?php foreach ($items as $it): ?><tr><td><?= e($it['description']) ?></td><td><?= (int)$it['qty'] ?></td><td><?= money((int)$it['amount_cents']) ?></td></tr><?php endforeach; ?>
 <?php if (!$items): ?><tr><td colspan="3">Orçamento ainda em diagnóstico.</td></tr><?php endif; ?></table></div>
-<div class="kpis" style="grid-template-columns:repeat(3,1fr);margin-top:18px">
+<div class="kpis plan-kpis" style="margin-top:18px">
 <div class="kpi"><span>Total do orçamento</span><b><?= money((int)$order['budget_cents']) ?></b></div>
 <div class="kpi"><span>Sinal / já pago</span><b><?= money($paid) ?></b></div>
 <div class="kpi"><span>Saldo na entrega</span><b><?= money($balance) ?></b></div></div>

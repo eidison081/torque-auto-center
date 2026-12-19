@@ -1,7 +1,7 @@
 <section><div class="wrap">
 <p class="eyebrow">Clube Torque · pontos · indicação · preço dinâmico</p>
 <h2 class="big-title">QUEM VOLTA,<br>GANHA.</h2>
-<div class="kpis" style="grid-template-columns:repeat(4,1fr);margin-top:26px">
+<div class="kpis" style="margin-top:26px">
 <div class="kpi"><span>Teus pontos (demo)</span><b><?= number_format($club['points'],0,',','.') ?></b></div>
 <div class="kpi"><span>Nível</span><b><?= e($club['level']) ?></b></div>
 <div class="kpi"><span>Crédito disponível</span><b><?= money($club['credit_cents']) ?></b></div>

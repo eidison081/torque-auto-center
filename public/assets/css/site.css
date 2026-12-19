@@ -546,3 +546,23 @@ textarea[name=items]{width:100%}
  .zone:hover img,.zone-big:hover img,.mega-cta a:hover strong{transform:none!important}
 }
 .demo-banner{background:#2a1607;color:#ffb37a;border-bottom:1px solid #6b3410;text-align:center;padding:8px 14px;font-size:13px;font-weight:700}
+
+/* ===== Correções das capturas responsivas 320–1920 (19/12) =====
+   Visto nas screenshots: medidor RPM sobrepunha MOTOR. no mobile,
+   KPIs do Clube ficavam 4 em linha cortados, título do simulador
+   encostava na linha seguinte. */
+@media(max-width:760px){
+ .rpm{top:14px;bottom:auto;right:10px;width:140px}
+ .mega-sub{max-width:100%}
+ .kpis{grid-template-columns:repeat(2,1fr)}
+ .sim-title{line-height:.98;padding-bottom:.08em}
+}
+@media(max-width:430px){
+ .rpm{width:128px;padding:8px 10px 6px}
+ .rpm-read b{font-size:22px;min-width:50px}
+ .assist>button{padding:9px 10px;font-size:13px}
+}
+@media(max-width:340px){
+ .rpm{width:116px}
+ .rpm-btn{font-size:11px;padding:8px 4px}
+}
