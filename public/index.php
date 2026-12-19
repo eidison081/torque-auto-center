@@ -29,6 +29,10 @@ $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
 $path = rtrim($path, '/') ?: '/';
 
+// Painel e Teia: abertos só no modo demonstração; produção exige login (password_hash no ambiente)
+if (((str_starts_with($path, '/painel') && $path !== '/painel/login') || $path === '/teia' || str_starts_with($path, '/teia/')) && !demo_mode() && empty($_SESSION['admin_user'])) {
+    header('Location: /painel/login'); exit;
+}
 // Verificação de origem com host+porta (lição Dominus: HTTP_HOST inclui porta)
 if ($method === 'POST') {
     $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
@@ -42,10 +46,6 @@ if ($method === 'POST') {
 
 if ($method === 'POST' && !rate_limit('global:' . client_ip(), 120, 3600)) {
     http_response_code(429); echo 'Muitas requisições. Espera um pouco.'; exit;
-}
-// Painel: aberto só no modo demonstração; produção exige login (password_hash no ambiente)
-if ((str_starts_with($path, '/painel') && $path !== '/painel/login') && !demo_mode() && empty($_SESSION['admin_user'])) {
-    header('Location: /painel/login'); exit;
 }
 if ($method === 'GET' && $path === '/robots.txt') {
     header('Content-Type: text/plain'); echo "User-agent: *\nAllow: /\nDisallow: /painel\nDisallow: /acompanhar\nSitemap: " . torque_config()['base_url'] . "/sitemap.xml\n"; exit;

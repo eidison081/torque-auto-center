@@ -150,13 +150,16 @@ em PHP puro.
 php tests/run.php   # banco temporário, não toca nos dados demonstrativos
 ```
 
-140 testes de comportamento (contagem real da execução, não estimativa):
+145 testes de comportamento (contagem real da execução, não estimativa):
 agendamento/concorrência/conversão, moeda, financeiro/estorno/
 idempotência, benefícios, QR (token, rotação, revogação, SVG local),
 assinatura (válida/vazia/corrompida), diagnóstico por zona, quiz, clube,
 frota, checklist, estoque/transições, mercado, migrações, separação dos
 bancos demo/produção, produção sem chave recusada, produção sem dados
-fictícios, agenda sem "Concluir" e invalidação de aceites (clique e
+fictícios, agenda sem "Concluir", Teia protegida fora da demo,
+estornos separados por status da ordem (cancelada não abate o
+recebido), pontos do clube sobre o líquido de estorno excluindo
+ordens canceladas e invalidação de aceites (clique e
 assinatura) ao alterar orçamento/aplicar benefícios. Em produção,
 `TORQUE_DB` e `TORQUE_PRODUCTION_DB` passam pelas mesmas validações:
 demo, legado e `public/` são recusados também via `..` e symlink

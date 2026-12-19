@@ -116,13 +116,17 @@ final class FinanceService
     {
         $pdo = Db::pdo();
         $gross = (int)$pdo->query("SELECT COALESCE(SUM(p.amount_cents),0) FROM payments p JOIN orders o ON o.id=p.order_id WHERE o.stage<>'cancelado'")->fetchColumn();
-        $refunds = (int)$pdo->query('SELECT COALESCE(SUM(amount_cents),0) FROM refunds')->fetchColumn();
+        // Estornos separados por status: o de OS cancelada quita o devido,
+        // não abate o recebido das ordens ativas (e vice-versa).
+        $refundsActive = (int)$pdo->query("SELECT COALESCE(SUM(r.amount_cents),0) FROM refunds r JOIN orders o ON o.id=r.order_id WHERE o.stage<>'cancelado'")->fetchColumn();
+        $refundsCancelled = (int)$pdo->query("SELECT COALESCE(SUM(r.amount_cents),0) FROM refunds r JOIN orders o ON o.id=r.order_id WHERE o.stage='cancelado'")->fetchColumn();
         $cancelledPaid = (int)$pdo->query("SELECT COALESCE(SUM(p.amount_cents),0) FROM payments p JOIN orders o ON o.id=p.order_id WHERE o.stage='cancelado'")->fetchColumn();
-        $received = $gross - $refunds;
+        $received = $gross - $refundsActive;
         $expenses = (int)$pdo->query('SELECT COALESCE(SUM(amount_cents),0) FROM expenses')->fetchColumn();
         $contracted = (int)$pdo->query("SELECT COALESCE(SUM(budget_cents),0) FROM orders WHERE stage<>'cancelado'")->fetchColumn();
-        return ['received'=>$received,'gross_received'=>$gross,'refunds'=>$refunds,
-            'refund_due'=>max(0,$cancelledPaid-$refunds),'expenses'=>$expenses,
+        return ['received'=>$received,'gross_received'=>$gross,'refunds'=>$refundsActive+$refundsCancelled,
+            'refunds_active'=>$refundsActive,'refunds_cancelled'=>$refundsCancelled,
+            'refund_due'=>max(0,$cancelledPaid-$refundsCancelled),'expenses'=>$expenses,
             'net'=>$received-$expenses,'contracted'=>$contracted,
             'pending'=>max(0,$contracted-$received)];
     }

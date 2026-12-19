@@ -144,8 +144,11 @@ final class ExtrasService
     public static function clubForCustomer(int $customerId): array
     {
         $pdo = Db::pdo();
-        $st = $pdo->prepare('SELECT COALESCE(SUM(p.amount_cents),0) FROM payments p JOIN orders o ON o.id=p.order_id WHERE o.customer_id=?');
-        $st->execute([$customerId]); $paid = (int)$st->fetchColumn();
+        // Pontos só sobre o líquido (pagamentos − estornos) de ordens não canceladas.
+        $st = $pdo->prepare("SELECT COALESCE(SUM(p.amount_cents),0) FROM payments p JOIN orders o ON o.id=p.order_id WHERE o.customer_id=? AND o.stage<>'cancelado'");
+        $st->execute([$customerId]); $paidGross = (int)$st->fetchColumn();
+        $st = $pdo->prepare("SELECT COALESCE(SUM(r.amount_cents),0) FROM refunds r JOIN orders o ON o.id=r.order_id WHERE o.customer_id=? AND o.stage<>'cancelado'");
+        $st->execute([$customerId]); $paid = max(0, $paidGross - (int)$st->fetchColumn());
         $st = $pdo->prepare('SELECT COALESCE(SUM(points),0) FROM club_points WHERE customer_id=?'); $st->execute([$customerId]);
         $bonus = (int)$st->fetchColumn();
         $st = $pdo->prepare('SELECT COALESCE(SUM(points),0) FROM club_redemptions WHERE customer_id=?'); $st->execute([$customerId]);

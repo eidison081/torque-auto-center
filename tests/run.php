@@ -353,6 +353,43 @@ ok($ben2['final_cents']<100000 && (int)$benOrder['budget_approved']===0 && Extra
    'benefícios após aceite invalidam aprovação (novo aceite exigido)');
 ok($pdo5->query("SELECT value FROM meta WHERE key='final_version'")->fetchColumn()==='6','migração v6 registrada');
 
+// ===== Teia protegida em produção + estornos por status + clube líquido =====
+$indexPhp=file_get_contents(dirname(__DIR__).'/public/index.php');
+ok(str_contains($indexPhp,"\$path === '/teia'") && str_contains($indexPhp,"str_starts_with(\$path, '/teia/')")
+   && str_contains($indexPhp,"!demo_mode() && empty(\$_SESSION['admin_user'])"),
+   'teia e teia/salvar exigem login fora da demo, abertas na demo');
+$pdo5->prepare("INSERT INTO customers(name,phone) VALUES('Cliente Finanças','81977778888')")->execute();
+$finCust=(int)$pdo5->lastInsertId();
+$pdo5->prepare("INSERT INTO vehicles(customer_id,zone,brand,model,plate) VALUES(?,'moto','Honda','CG 160','FIN1A23')")->execute([$finCust]);
+$finVeh=(int)$pdo5->lastInsertId();
+$mkOrder=function(string $code,int $budget) use($pdo5,$finCust,$finVeh){
+    $pdo5->prepare("INSERT INTO orders(code,customer_id,vehicle_id,service_id,mechanic_id,stage,budget_cents) VALUES(?,?,?,9,3,'em_servico',?)")
+        ->execute([$code,$finCust,$finVeh,$budget]);
+    return (int)$pdo5->lastInsertId();
+};
+$finBase=FinanceService::summary();
+$finActive=$mkOrder('OS-FIN-ATIVA',200000);
+FinanceService::addPayment($finActive,100000,'Pix','pagamento ativa');
+FinanceService::refund($finActive,30000,'Pix','estorno parcial ativa');
+$finAfterActive=FinanceService::summary();
+ok($finAfterActive['received']===$finBase['received']+70000 && $finAfterActive['refund_due']===$finBase['refund_due'],
+   'estorno parcial em OS ativa abate recebido, não altera estorno devido');
+$finCancelled=$mkOrder('OS-FIN-CANCELADA',50000);
+FinanceService::addPayment($finCancelled,50000,'Pix','pagamento cancelada');
+$pdo5->prepare("UPDATE orders SET stage='cancelado' WHERE id=?")->execute([$finCancelled]);
+$finBeforeRefund=FinanceService::summary();
+FinanceService::refund($finCancelled,50000,'Pix','estorno integral cancelada');
+$finAfter=FinanceService::summary();
+ok($finBeforeRefund['refund_due']===$finBase['refund_due']+50000
+   && $finAfter['received']===$finBeforeRefund['received'] && $finAfter['refund_due']===$finBase['refund_due'],
+   'estorno integral em OS cancelada quita devido sem alterar recebido');
+ok($finAfter['received']===$finBase['received']+70000 && $finAfter['net']===$finBase['net']+70000
+   && $finAfter['contracted']===$finBase['contracted']+200000
+   && $finAfter['pending']===max(0,$finAfter['contracted']-$finAfter['received']),
+   'ativa + cancelada somam: recebido/líquido/contratado/pendente coerentes');
+ok(ExtrasService::clubForCustomer($finCust)['points']===700,
+   'clube: pontos sobre líquido de estorno, excluindo OS cancelada');
+
 @unlink($script); @unlink($db);
 echo "\n$pass passaram, $fail falharam\n";
 exit($fail?1:0);
