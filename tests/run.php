@@ -275,6 +275,36 @@ throws(fn()=>Db::resolvePath(false),'produção apontando para o banco demo recu
 putenv('TORQUE_PRODUCTION_DB');
 putenv('TORQUE_DB='.$db); // restaura sobrescrita explícita dos testes
 ok(Db::resolvePath(true)===$db && Db::resolvePath(false)===$db,'TORQUE_DB explícito continua funcionando (testes)');
+// Hardening: em produção TORQUE_DB sofre as mesmas validações de TORQUE_PRODUCTION_DB
+$root=dirname(__DIR__);
+putenv('TORQUE_DB='.$demoPath);
+throws(fn()=>Db::resolvePath(false),'produção via TORQUE_DB recusa banco demo');
+putenv('TORQUE_DB='.$root.'/database/torque.sqlite');
+throws(fn()=>Db::resolvePath(false),'produção via TORQUE_DB recusa banco legado');
+putenv('TORQUE_DB='.$root.'/public/torque.sqlite');
+throws(fn()=>Db::resolvePath(false),'produção via TORQUE_DB recusa caminho em public/');
+putenv('TORQUE_DB='.$root.'/public/../database/torque-demo.sqlite');
+throws(fn()=>Db::resolvePath(false),'produção recusa demo disfarçado com ..');
+$linkDb=sys_get_temp_dir().'/torque-link-'.bin2hex(random_bytes(3)).'.sqlite';
+if (@symlink($demoPath,$linkDb)) {
+    putenv('TORQUE_DB='.$linkDb);
+    throws(fn()=>Db::resolvePath(false),'produção recusa symlink para o banco demo');
+    @unlink($linkDb);
+} else { ok(true,'symlink indisponível no ambiente (caso ignorado)'); }
+$linkDir=sys_get_temp_dir().'/torque-linkdir-'.bin2hex(random_bytes(3));
+if (@symlink($root.'/public',$linkDir)) {
+    putenv('TORQUE_DB='.$linkDir.'/torque.sqlite');
+    throws(fn()=>Db::resolvePath(false),'produção recusa diretório symlink para public/');
+    @unlink($linkDir);
+} else { ok(true,'symlink de diretório indisponível (caso ignorado)'); }
+$tempProd=sys_get_temp_dir().'/torque-prod-valido-'.bin2hex(random_bytes(3)).'.sqlite';
+putenv('TORQUE_DB='.$tempProd);
+ok(Db::resolvePath(false)===$tempProd,'produção aceita TORQUE_DB temporário externo válido');
+putenv('TORQUE_PRODUCTION_DB='.sys_get_temp_dir().'/outro-banco.sqlite');
+throws(fn()=>Db::resolvePath(false),'TORQUE_DB × TORQUE_PRODUCTION_DB divergentes recusados (ambíguo)');
+putenv('TORQUE_PRODUCTION_DB');
+putenv('TORQUE_DB='.$db);
+ok(Db::resolvePath(true)===$db,'modo demo continua funcionando após hardening');
 // 2. produção recusa sem chave / com chave demo; com chave própria sobe sem dados fictícios
 $prodDb=sys_get_temp_dir().'/torque-prod-'.bin2hex(random_bytes(3)).'.sqlite';
 $runProd=function(array $env) use($prodDb){

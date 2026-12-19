@@ -14,22 +14,48 @@ final class Db
         $cfg = torque_config();
         $demo = $demoMode ?? (bool)($cfg['demo_mode'] ?? true);
         $demoPath = (string)$cfg['db_demo'];
-        $explicit = getenv('TORQUE_DB') ?: '';
-        if ($explicit !== '') {
-            if (!$demo && self::samePath($explicit, $demoPath))
-                throw new \RuntimeException('Produção não pode usar o banco de demonstração.');
-            return $explicit;
-        }
-        if ($demo) return $demoPath;
-        $prod = trim((string)(getenv('TORQUE_PRODUCTION_DB') ?: ($cfg['db_production'] ?? '')));
+        $explicit = trim((string)(getenv('TORQUE_DB') ?: ''));
+        if ($demo) return $explicit !== '' ? $explicit : $demoPath;
+        // Produção: TORQUE_DB e TORQUE_PRODUCTION_DB passam pelas MESMAS
+        // validações. TORQUE_DB temporário válido (testes/ambientes
+        // configurados) continua aceito; demo, legado e public/ nunca.
+        $prodEnv = trim((string)(getenv('TORQUE_PRODUCTION_DB') ?: ($cfg['db_production'] ?? '')));
+        if ($explicit !== '' && $prodEnv !== '' && !self::samePath($explicit, $prodEnv))
+            throw new \RuntimeException('Configuração ambígua: TORQUE_DB e TORQUE_PRODUCTION_DB apontam para bancos diferentes em produção.');
+        $prod = $explicit !== '' ? $explicit : $prodEnv;
         if ($prod === '')
             throw new \RuntimeException('Produção exige TORQUE_PRODUCTION_DB (ou TORQUE_DB) com o caminho explícito do banco de produção.');
-        if (self::samePath($prod, $demoPath) || self::samePath($prod, (string)$cfg['db_legacy']))
-            throw new \RuntimeException('O banco de produção precisa ser diferente do banco de demonstração.');
+        if (self::samePath($prod, $demoPath))
+            throw new \RuntimeException('Produção não pode usar o banco de demonstração.');
+        if (self::samePath($prod, (string)$cfg['db_legacy']))
+            throw new \RuntimeException('Produção não pode usar o banco legado.');
         $public = dirname(__DIR__, 2) . '/public';
-        if (str_starts_with(self::normalizePath($prod), self::normalizePath($public) . '/'))
+        if (str_starts_with(self::canonicalPath($prod), self::canonicalPath($public) . '/'))
             throw new \RuntimeException('O banco de produção não pode ficar dentro da raiz pública (public/).');
         return $prod;
+    }
+    /** Normaliza e resolve symlinks do trecho existente do caminho, para
+        um link simbólico não disfarçar demo/legado/public. Arquivo ainda
+        inexistente em diretório válido (ex.: temporário) continua aceito. */
+    private static function canonicalPath(string $path): string
+    {
+        $normalized = self::normalizePath($path);
+        $rest = [];
+        $cursor = $normalized;
+        while ($cursor !== '/' && !file_exists($cursor) && !is_link($cursor)) {
+            $rest[] = basename($cursor);
+            $cursor = dirname($cursor);
+        }
+        $real = realpath($cursor);
+        if ($real === false && is_link($cursor)) {
+            // Symlink pendurado (alvo ainda inexistente): segue o destino.
+            $target = (string)readlink($cursor);
+            if (!str_starts_with($target, '/')) $target = dirname($cursor) . '/' . $target;
+            $real = self::canonicalPath($target);
+        }
+        $base = $real !== false ? str_replace('\\', '/', $real) : $cursor;
+        if ($rest) $base = rtrim($base, '/') . '/' . implode('/', array_reverse($rest));
+        return self::normalizePath($base);
     }
     private static function normalizePath(string $path): string
     {
@@ -43,7 +69,7 @@ final class Db
         return '/' . implode('/', $parts);
     }
     private static function samePath(string $a, string $b): bool
-    { return self::normalizePath($a) === self::normalizePath($b); }
+    { return self::canonicalPath($a) === self::canonicalPath($b); }
 
     public static function pdo(): PDO
     {

@@ -150,15 +150,23 @@ em PHP puro.
 php tests/run.php   # banco temporário, não toca nos dados demonstrativos
 ```
 
-131 testes de comportamento (contagem real da execução, não estimativa):
+140 testes de comportamento (contagem real da execução, não estimativa):
 agendamento/concorrência/conversão, moeda, financeiro/estorno/
 idempotência, benefícios, QR (token, rotação, revogação, SVG local),
 assinatura (válida/vazia/corrompida), diagnóstico por zona, quiz, clube,
 frota, checklist, estoque/transições, mercado, migrações, separação dos
 bancos demo/produção, produção sem chave recusada, produção sem dados
 fictícios, agenda sem "Concluir" e invalidação de aceites (clique e
-assinatura) ao alterar orçamento/aplicar benefícios. A suíte usa banco
-temporário via `TORQUE_DB` e não toca nos bancos demo/produção.
+assinatura) ao alterar orçamento/aplicar benefícios. Em produção,
+`TORQUE_DB` e `TORQUE_PRODUCTION_DB` passam pelas mesmas validações:
+demo, legado e `public/` são recusados também via `..` e symlink
+(inclusive symlink pendurado), configurações divergentes entre as duas
+variáveis são recusadas como ambíguas e caminho temporário externo
+válido continua aceito para a suíte. A suíte usa banco temporário via
+`TORQUE_DB` e não toca nos bancos demo/produção. Verificação em
+Chromium headless (CDP): 55/55 — 10 rotas × 360/390/430/768/1440px
+sem rolagem horizontal da página, links do avaliador na home e sem
+banner de demonstração.
 
 ## Estrutura
 

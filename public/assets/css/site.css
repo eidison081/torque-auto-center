@@ -334,13 +334,14 @@ html,body{overflow-x:clip}
 .stage-cell b{display:block;font-family:Oswald,Impact;font-size:44px;color:var(--fire);line-height:1}
 .stage-cell span{color:var(--mut);font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:.07em}
 .sim-grid{display:grid;grid-template-columns:.92fr 1.08fr;gap:22px;align-items:start}
+.sim-grid>*{min-width:0}
 .zone-toggle{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .zone-toggle label{margin:0;cursor:pointer}
 .zone-toggle input{position:absolute;opacity:0}
 .zone-toggle span{display:block;text-align:center;padding:16px;border:2px solid var(--line);font-family:Oswald,Impact;font-size:22px;text-transform:uppercase;background:#0f1013}
 .zone-toggle input:checked+span{background:var(--fire);color:#170b02;border-color:var(--fire)}
 .zone-toggle input:focus-visible+span{outline:3px solid var(--ember);outline-offset:2px}
-input[type=range]{padding:0;accent-color:var(--fire);height:34px}
+input[type=range]{padding:0;accent-color:var(--fire);height:34px;max-width:100%;box-sizing:border-box}
 .symptoms{border:1px solid var(--line);margin:18px 0;padding:14px 16px}
 .symptoms legend{font-weight:900;text-transform:uppercase;font-size:13px;letter-spacing:.06em;padding:0 8px}
 .check{display:flex;gap:10px;align-items:center;text-transform:none;letter-spacing:0;font-size:15px;padding:7px 0;margin:0;cursor:pointer}
