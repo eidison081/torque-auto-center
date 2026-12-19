@@ -27,7 +27,7 @@ final class ClientController
             [$code,$phone] = $_SESSION['client_order'];
             $order = self::orderByCodePhone($code,$phone);
         }
-        $items = $payments = $events = []; $checklist = []; $warranty = null; $club = null; $signature = null; $approval = null; $queue = null;
+        $items = $payments = $events = []; $checklist = []; $warranty = null; $club = null; $signature = null; $approval = null; $queue = null; $qrActive = false;
         if ($order) {
             $st = Db::pdo()->prepare('SELECT * FROM order_items WHERE order_id=?'); $st->execute([$order['id']]); $items = $st->fetchAll();
             $st = Db::pdo()->prepare('SELECT * FROM payments WHERE order_id=? ORDER BY paid_at,id'); $st->execute([$order['id']]); $payments = $st->fetchAll();
@@ -37,6 +37,7 @@ final class ClientController
             $club = ExtrasService::clubForCustomer((int)$order['customer_id']);
             $signature = ExtrasService::signatureFor((int)$order['id']); $approval = ExtrasService::approvalFor((int)$order['id']);
             foreach (ExtrasService::liftQueue() as $q) if ($q['code'] === $order['code']) $queue = $q;
+            $qrActive = empty($order['history_revoked']);
         }
         ob_start(); require dirname(__DIR__,2) . '/views/client/index.php'; $content = ob_get_clean();
         SiteController::render('Acompanhar meu veículo', $content);
@@ -49,13 +50,14 @@ final class ClientController
             flash('Muitas tentativas. Espera um pouco e tenta de novo.', 'err'); redirect('/acompanhar');
         }
         $order = self::orderByCodePhone((string)($_POST['code'] ?? ''), $phone);
-        if ($order) { $_SESSION['client_order'] = [$order['code'], $phone]; unset($_SESSION['client_appointment']); redirect('/acompanhar'); }
+        if ($order) { session_regenerate_id(true); $_SESSION['client_order'] = [$order['code'], $phone]; unset($_SESSION['client_appointment']); redirect('/acompanhar'); }
         $appt = BookingService::lookupAppointment((string)($_POST['code'] ?? ''), $phone);
-        if ($appt) { $_SESSION['client_appointment'] = [$appt['code'], $phone]; unset($_SESSION['client_order']); redirect('/acompanhar'); }
+        if ($appt) { session_regenerate_id(true); $_SESSION['client_appointment'] = [$appt['code'], $phone]; unset($_SESSION['client_order']); redirect('/acompanhar'); }
         flash('Código ou telefone não conferem.', 'err'); redirect('/acompanhar');
     }
     public static function demo(): void
     {
+        if (!demo_mode()) redirect('/acompanhar');
         $cfg = require dirname(__DIR__,2) . '/config.php';
         $_SESSION['client_order'] = [$cfg['demo_code'], $cfg['demo_phone']];
         redirect('/acompanhar');
@@ -137,7 +139,11 @@ final class ClientController
     {
         $order = self::sessionOrder();
         if (!$order) { http_response_code(403); echo 'Acesso negado'; return; }
-        $token = ExtrasService::issueHistoryToken((int)$order['id']);
+        // Primeira emissão automática; revogado nunca é reemitido por GET.
+        $token = empty($order['history_revoked']) && empty($order['history_token_hash'])
+            ? ExtrasService::issueHistoryToken((int)$order['id'])
+            : ExtrasService::currentHistoryToken((int)$order['id']);
+        if (!$token) { http_response_code(404); echo 'QR revogado'; return; }
         $url = torque_config()['base_url'] . '/historico/' . $token;
         header('Content-Type: image/svg+xml; charset=utf-8'); header('Cache-Control: no-store');
         echo QrCode::svg($url, 6);

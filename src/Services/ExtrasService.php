@@ -39,6 +39,20 @@ final class ExtrasService
         return $token;
     }
     public static function rotateHistoryToken(int $orderId): string { return self::issueHistoryToken($orderId, true); }
+    /** Token vigente sem emitir novo: QR revogado continua revogado ao recarregar
+        a página (GET nunca desfaz a revogação; renovar é POST explícito). */
+    public static function currentHistoryToken(int $orderId): ?string
+    {
+        $st = Db::pdo()->prepare('SELECT history_token_enc,history_revoked FROM orders WHERE id=?');
+        $st->execute([$orderId]); $row = $st->fetch();
+        if (!$row || $row['history_revoked'] || !$row['history_token_enc']) return null;
+        $raw = base64_decode((string)$row['history_token_enc'], true);
+        if (!$raw || strlen($raw) <= 28) return null;
+        $plain = openssl_decrypt(substr($raw,28), 'aes-256-gcm', self::tokenKey(), OPENSSL_RAW_DATA, substr($raw,0,12), substr($raw,12,16));
+        if (!$plain && self::legacyDemoKey())
+            $plain = openssl_decrypt(substr($raw,28), 'aes-256-gcm', self::legacyDemoKey(), OPENSSL_RAW_DATA, substr($raw,0,12), substr($raw,12,16));
+        return $plain ?: null;
+    }
     public static function revokeHistoryToken(int $orderId): void
     {
         $st = Db::pdo()->prepare('UPDATE orders SET history_revoked=1,history_token_hash=NULL,history_token_enc=NULL WHERE id=?');
@@ -338,7 +352,7 @@ final class ExtrasService
     public static function updateFleetKm(int $id, int $km): void
     {
         if ($km <= 0) throw new \RuntimeException('Km inválido.');
-        $st = Db::pdo()->prepare('UPDATE fleet_vehicles SET km=? WHERE id=?'); $st->execute([$km,$id]);
+        $st = Db::pdo()->prepare('UPDATE fleet_vehicles SET km=? WHERE id=? AND km<=?'); $st->execute([$km,$id,$km]);
         if (!$st->rowCount()) throw new \RuntimeException('Veículo de frota não encontrado.');
     }
     public static function recordFleetMaintenance(int $id, int $km): array
@@ -346,8 +360,8 @@ final class ExtrasService
         if ($km <= 0) throw new \RuntimeException('Km inválido.');
         $nextKm = $km + 10000;
         $nextDate = (new \DateTimeImmutable('today', new \DateTimeZone('America/Recife')))->modify('+6 months')->format('Y-m-d');
-        $st = Db::pdo()->prepare('UPDATE fleet_vehicles SET km=?,last_service_km=?,last_service_date=date(\'now\'),next_service_km=?,next_service_date=? WHERE id=?');
-        $st->execute([$km,$km,$nextKm,$nextDate,$id]);
+        $st = Db::pdo()->prepare('UPDATE fleet_vehicles SET km=?,last_service_km=?,last_service_date=date(\'now\'),next_service_km=?,next_service_date=? WHERE id=? AND km<=?');
+        $st->execute([$km,$km,$nextKm,$nextDate,$id,$km]);
         if (!$st->rowCount()) throw new \RuntimeException('Veículo de frota não encontrado.');
         return ['next_service_km'=>$nextKm,'next_service_date'=>$nextDate];
     }
@@ -402,7 +416,7 @@ final class ExtrasService
         if (!$o || $o['stage'] !== 'entregue') return null;
         $today = new \DateTimeImmutable('today', new \DateTimeZone('America/Recife'));
         $pdo->prepare('INSERT INTO warranties(order_id,code,months,coverage,starts_at,valid_until) VALUES(?,?,?,?,?,?)
-            ON CONFLICT(order_id) DO UPDATE SET starts_at=COALESCE(warranties.starts_at,excluded.starts_at),valid_until=excluded.valid_until')
+            ON CONFLICT(order_id) DO NOTHING')
             ->execute([$orderId,'GAR-'.strtoupper(substr(hash('sha256',$o['code']),0,8)),6,
                 'Peças e mão de obra do serviço executado (demonstração fictícia).',
                 $today->format('Y-m-d'),$today->modify('+6 months')->format('Y-m-d')]);
@@ -548,6 +562,8 @@ final class ExtrasService
                     $detail[] = 'crédito do clube ' . money($credit);
                 }
             }
+            if ($discount + $credit <= 0) { $pdo->exec('ROLLBACK');
+                return ['gross_cents'=>$gross,'discount_cents'=>0,'credit_cents'=>0,'final_cents'=>$gross,'detail'=>[]]; }
             $final = $gross - $discount - $credit;
             if ($final < FinanceService::netPaidForOrder($orderId))
                 throw new \RuntimeException('Benefícios deixariam o orçamento abaixo do já pago.');

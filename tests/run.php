@@ -390,6 +390,41 @@ ok($finAfter['received']===$finBase['received']+70000 && $finAfter['net']===$fin
 ok(ExtrasService::clubForCustomer($finCust)['points']===700,
    'clube: pontos sobre líquido de estorno, excluindo OS cancelada');
 
+// ===== Auditoria Torque (fechamento): regressões comprovadas =====
+ExtrasService::revokeHistoryToken($demoId);
+ok(ExtrasService::currentHistoryToken($demoId)===null
+   && (int)$pdo5->query("SELECT history_revoked FROM orders WHERE id=$demoId")->fetchColumn()===1,
+   'QR revogado não é reemitido por leitura (GET não desfaz revogação)');
+ExtrasService::issueHistoryToken($demoId);
+$pdo5->prepare("UPDATE warranties SET valid_until='2020-01-01' WHERE order_id=?")->execute([$deliveredId]);
+ExtrasService::issueWarranty($deliveredId);
+ok(ExtrasService::warrantyFor($deliveredId)['valid_until']==='2020-01-01',
+   'garantia reemitida não estende a validade original');
+$payId=FinanceService::addPayment($finActive,1000,'Pix','idem auditoria','chave-auditoria-1');
+ok(FinanceService::addPayment($finActive,1000,'Pix','idem auditoria','chave-auditoria-1')===$payId,
+   'pagamento idempotente repetido devolve o mesmo lançamento');
+throws(fn()=>FinanceService::addPayment($finActive,2000,'Pix','idem divergente','chave-auditoria-1'),
+   'chave de idempotência com valor divergente recusada');
+ExtrasService::approveByClick($finActive,'Cliente Finanças');
+FinanceService::setBudget($finActive,200000);
+ok(ExtrasService::approvalFor($finActive)!==null,
+   're-salvar o mesmo orçamento mantém o aceite válido');
+$pdo5->prepare("INSERT INTO customers(name,phone) VALUES('Cliente Sem Benefício','81966665555')")->execute();
+$nbCust=(int)$pdo5->lastInsertId();
+$pdo5->prepare("INSERT INTO vehicles(customer_id,zone,brand,model,plate) VALUES(?,'moto','Honda','Biz','NBF1A23')")->execute([$nbCust]);
+$nbVeh=(int)$pdo5->lastInsertId();
+$pdo5->prepare("INSERT INTO orders(code,customer_id,vehicle_id,service_id,mechanic_id,stage,budget_cents) VALUES('OS-SEM-BENEFICIO',?,?,9,3,'diagnostico',50000)")->execute([$nbCust,$nbVeh]);
+$nbOrder=(int)$pdo5->lastInsertId();
+$nb=ExtrasService::applyBenefits($nbOrder);
+ok($nb['final_cents']===50000 && (int)$pdo5->query("SELECT benefits_applied FROM orders WHERE id=$nbOrder")->fetchColumn()===0,
+   'benefício zero não queima a aplicação única');
+$fleetRow=ExtrasService::fleet()[0];
+throws(fn()=>ExtrasService::updateFleetKm((int)$fleetRow['id'],(int)$fleetRow['km']-1),
+   'km de frota não anda para trás');
+$clientPhp=file_get_contents(dirname(__DIR__).'/src/Controllers/ClientController.php');
+ok(str_contains($clientPhp,'if (!demo_mode()) redirect') && str_contains($indexPhp,"str_starts_with(\$path, '/frota')"),
+   'demo do cliente e POST de frota fechados fora da demonstração');
+
 @unlink($script); @unlink($db);
 echo "\n$pass passaram, $fail falharam\n";
 exit($fail?1:0);

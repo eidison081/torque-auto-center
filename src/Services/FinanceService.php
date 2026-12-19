@@ -29,8 +29,12 @@ final class FinanceService
         $pdo = Db::pdo(); $pdo->exec('BEGIN IMMEDIATE');
         try {
             if ($idempotencyKey) {
-                $st = $pdo->prepare('SELECT id FROM payments WHERE idempotency_key=?'); $st->execute([$idempotencyKey]);
-                if ($id = $st->fetchColumn()) { $pdo->exec('COMMIT'); return (int)$id; }
+                $st = $pdo->prepare('SELECT id,order_id,amount_cents FROM payments WHERE idempotency_key=?'); $st->execute([$idempotencyKey]);
+                if ($prev = $st->fetch()) {
+                    if ((int)$prev['order_id'] !== $orderId || (int)$prev['amount_cents'] !== $amountCents)
+                        throw new \RuntimeException('Chave de idempotência já usada em outro pagamento.');
+                    $pdo->exec('COMMIT'); return (int)$prev['id'];
+                }
             }
             $st = $pdo->prepare('SELECT * FROM orders WHERE id=?'); $st->execute([$orderId]); $order = $st->fetch();
             if (!$order) throw new \InvalidArgumentException('Ordem não encontrada.');
@@ -48,6 +52,7 @@ final class FinanceService
     public static function refund(int $orderId, int $amountCents, string $method = 'Pix', string $note = ''): int
     {
         if ($amountCents <= 0) throw new \InvalidArgumentException('Valor de estorno inválido.');
+        $method = in_array($method, ['Pix','Cartão','Dinheiro','Transferência'], true) ? $method : 'Pix';
         $pdo = Db::pdo(); $pdo->exec('BEGIN IMMEDIATE');
         try {
             $st = $pdo->prepare('SELECT id FROM orders WHERE id=?'); $st->execute([$orderId]);
@@ -86,8 +91,10 @@ final class FinanceService
                 throw new \RuntimeException('Orçamento menor que o já pago líquido.');
             if ((int)$order['budget_approved'] === 1 && ($cents !== (int)$order['budget_cents'] || $items !== null))
                 self::invalidateApprovals($pdo, $orderId, 'Orçamento alterado após o aceite; novo aceite necessário.');
-            $pdo->prepare('UPDATE orders SET budget_cents=?,budget_approved=0,benefits_applied=0,updated_at=CURRENT_TIMESTAMP WHERE id=?')
-                ->execute([$cents,$orderId]);
+            $unchanged = $cents === (int)$order['budget_cents'] && $items === null;
+            $pdo->prepare('UPDATE orders SET budget_cents=?,budget_approved=?,benefits_applied=?,updated_at=CURRENT_TIMESTAMP WHERE id=?')
+                ->execute([$cents, $unchanged ? (int)$order['budget_approved'] : 0,
+                    $unchanged ? (int)($order['benefits_applied'] ?? 0) : 0, $orderId]);
             if ($items !== null) {
                 $pdo->prepare('DELETE FROM order_items WHERE order_id=?')->execute([$orderId]);
                 $ins = $pdo->prepare('INSERT INTO order_items(order_id,description,qty,amount_cents) VALUES(?,?,?,?)');

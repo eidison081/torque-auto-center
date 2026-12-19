@@ -141,8 +141,8 @@ final class BookingService
             $pdo->prepare("UPDATE appointments SET status='recebido',converted_order_id=? WHERE id=?")->execute([$orderId,$appointmentId]);
             $pdo->prepare('INSERT INTO order_events(order_id,title,note,author) VALUES(?,?,?,?)')
                 ->execute([$orderId,'Veículo recebido','Check-in a partir do agendamento ' . $a['code'] . '.','Oficina']);
-            $pdo->exec('COMMIT');
             ExtrasService::ensureChecklist($orderId, (string)$a['zone']);
+            $pdo->exec('COMMIT');
             return ['id'=>$orderId,'code'=>$code,'appointment_code'=>$a['code']];
         } catch (\Throwable $e) { $pdo->exec('ROLLBACK'); throw $e; }
     }

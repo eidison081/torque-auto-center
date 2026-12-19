@@ -30,7 +30,8 @@ $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
 $path = rtrim($path, '/') ?: '/';
 
 // Painel e Teia: abertos só no modo demonstração; produção exige login (password_hash no ambiente)
-if (((str_starts_with($path, '/painel') && $path !== '/painel/login') || $path === '/teia' || str_starts_with($path, '/teia/')) && !demo_mode() && empty($_SESSION['admin_user'])) {
+if (((str_starts_with($path, '/painel') && $path !== '/painel/login') || $path === '/teia' || str_starts_with($path, '/teia/')
+    || ($method === 'POST' && str_starts_with($path, '/frota'))) && !demo_mode() && empty($_SESSION['admin_user'])) {
     header('Location: /painel/login'); exit;
 }
 // Verificação de origem com host+porta (lição Dominus: HTTP_HOST inclui porta)
@@ -38,7 +39,7 @@ if ($method === 'POST') {
     $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
     if ($origin !== '') {
         $host = $_SERVER['HTTP_HOST'] ?? '';
-        $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+        $scheme = $https ? 'https' : 'http';
         if ($origin !== $scheme . '://' . $host) { http_response_code(403); echo 'Origem não permitida.'; exit; }
     }
     if (!csrf_ok()) { http_response_code(403); echo 'Token de segurança inválido. Volta e tenta de novo.'; exit; }

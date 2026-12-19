@@ -56,7 +56,8 @@ $stages=['recebido','diagnostico','aguardando_peca','em_servico','pronto','entre
 <?php $checkDone = count(array_filter($checklist ?? [], fn($i)=>$i['status']==='ok')); ?>
 <div class="split" style="margin-top:26px">
 <div class="panel"><h3>Histórico com QR</h3>
-<img src="/acompanhar/qr.svg" alt="QR do histórico do veículo" width="150" height="150" style="background:#fff;padding:8px;border-radius:12px">
+<?php if (!empty($qrActive)): ?><img src="/acompanhar/qr.svg" alt="QR do histórico do veículo" width="150" height="150" style="background:#fff;padding:8px;border-radius:12px">
+<?php else: ?><p style="color:var(--mut)">QR revogado — ninguém acessa o histórico por ele. Renova abaixo se quiser um novo.</p><?php endif; ?>
 <p style="color:var(--mut)">Cola no para-brisa/tanque: quem escanear vê etapa, fotos e garantia — sem telefone nem placa completa.</p>
 <p><a class="btn ghost small" href="/acompanhar/historico.pdf">Baixar histórico em PDF</a></p>
 <form method="post" action="/acompanhar/qr/renovar" class="inline"><?= csrf_field() ?><button class="btn ghost small">Renovar QR</button></form>

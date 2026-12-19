@@ -129,7 +129,8 @@ final class AdminController
         if ($before['stage'] !== $stage && !in_array($stage, $allowed[$before['stage']] ?? [], true)) {
             flash('Transição de etapa inválida: ' . stage_label($before['stage']) . ' → ' . stage_label($stage) . '.','err'); redirect('/painel/ordens');
         }
-        $st = Db::pdo()->prepare('UPDATE orders SET stage=?,delivered_at=CASE WHEN ?=\'entregue\' THEN CURRENT_TIMESTAMP ELSE delivered_at END,updated_at=CURRENT_TIMESTAMP WHERE id=?'); $st->execute([$stage,$stage,$id]);
+        if ($before['stage'] === $stage) { flash('Ordem já está nessa etapa.'); redirect('/painel/ordens'); }
+        $st = Db::pdo()->prepare('UPDATE orders SET stage=?,delivered_at=CASE WHEN ?=\'entregue\' THEN CURRENT_TIMESTAMP ELSE delivered_at END,updated_at=CURRENT_TIMESTAMP WHERE id=? AND stage=?'); $st->execute([$stage,$stage,$id,$before['stage']]);
         if ($stage === 'entregue') ExtrasService::issueWarranty($id);
         if ($st->rowCount() && $before && $before['stage'] !== $stage) {
             $mech = Db::pdo()->prepare('SELECT name FROM mechanics WHERE id=?'); $mech->execute([$before['mechanic_id']]);
