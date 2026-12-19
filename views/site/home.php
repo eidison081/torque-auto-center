@@ -40,7 +40,7 @@
   <p class="rpm-read"><b id="rpm-val">900</b><small>RPM ×1</small></p>
   <div class="rpm-bars" aria-hidden="true"><?php for ($i = 0; $i < 14; $i++): ?><i></i><?php endfor; ?></div>
   <button type="button" class="rpm-btn magnetic" id="rpm-btn" aria-describedby="rpm-hint">Segura e acelera</button>
-  <p class="rpm-hint" id="rpm-hint">Pressiona e segura — ouve com os olhos.</p>
+  <p class="rpm-hint" id="rpm-hint">Pressiona e segura — sobe o som do motor junto.</p>
 </div>
 
 <p class="mega-word layer" data-depth="20" aria-hidden="true">TORQUE</p>

@@ -161,11 +161,58 @@ if(cv&&!reduced){
    ctx.shadowColor='#ff6a00';ctx.shadowBlur=9;ctx.fill();});
   requestAnimationFrame(tick);})();
 }
-// RPM interativo: segura pra acelerar, solta e cai pra marcha lenta
+// RPM interativo: segura pra acelerar, solta e cai pra marcha lenta.
+// Som de motor V8 sintetizado via WebAudio (sem arquivo externo), sincronizado
+// com a agulha: a frequência de explosão segue o RPM (rpm/60*4 = 60Hz na lenta,
+// ~530Hz no corte). Só nasce no gesto do usuário (pointerdown/tecla), como os
+// navegadores exigem. Reduced-motion: sem tremida/faísca extra e volume menor;
+// o som só toca enquanto a pessoa segura o botão de propósito.
 var btn=document.getElementById('rpm-btn'),needle=document.getElementById('rpm-needle'),
     val=document.getElementById('rpm-val'),heroEl=document.getElementById('hero');
 if(btn&&needle&&val){
  var rpm=900,holding=false,bars=document.querySelectorAll('.rpm-bars i');
+ var AC=window.AudioContext||window.webkitAudioContext,actx=null,eng=null;
+ function engineStart(){
+  if(!AC)return;
+  if(!actx){
+   actx=new AC();
+   var master=actx.createGain();master.gain.value=0;
+   var comp=actx.createDynamicsCompressor();
+   comp.threshold.value=-18;comp.ratio.value=8;
+   master.connect(comp);comp.connect(actx.destination);
+   var lp=actx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=420;lp.Q.value=2.2;
+   lp.connect(master);
+   function osc(type,mult,gain){
+    var o=actx.createOscillator();o.type=type;o.frequency.value=60*mult;
+    var g=actx.createGain();g.gain.value=gain;
+    o.connect(g);g.connect(lp);o.start();
+    return{osc:o,mult:mult};
+   }
+   var voices=[osc('sawtooth',1,.55),osc('square',.5,.5),osc('sawtooth',2,.28),
+               osc('sawtooth',3,.14),osc('square',1.5,.18)];
+   // Ruído de escape: buffer de ruído branco por bandpass que abre com o giro
+   var len=actx.sampleRate*1.2,buf=actx.createBuffer(1,len,actx.sampleRate),
+       ch=buf.getChannelData(0);
+   for(var i=0;i<len;i++)ch[i]=Math.random()*2-1;
+   var noise=actx.createBufferSource();noise.buffer=buf;noise.loop=true;
+   var bp=actx.createBiquadFilter();bp.type='bandpass';bp.frequency.value=300;bp.Q.value=.8;
+   var ng=actx.createGain();ng.gain.value=.12;
+   noise.connect(bp);bp.connect(ng);ng.connect(master);noise.start();
+   eng={master:master,lp:lp,voices:voices,bp:bp,ng:ng};
+  }
+  if(actx.state==='suspended')actx.resume();
+ }
+ function engineSync(){
+  if(!eng)return;
+  var t=actx.currentTime,f=rpm/60*4,load=holding?1:.45;
+  eng.voices.forEach(function(v){
+   v.osc.frequency.setTargetAtTime(f*v.mult,t,.03);});
+  eng.lp.frequency.setTargetAtTime(320+rpm*.42*load,t,.05);
+  eng.bp.frequency.setTargetAtTime(240+rpm*.24,t,.05);
+  eng.ng.gain.setTargetAtTime(.06+(rpm/8000)*.3*load,t,.06);
+  var vol=(holding||rpm>1100)?(reduced?.10:.16)*(0.45+0.55*(rpm/8000)):0;
+  eng.master.gain.setTargetAtTime(vol,t,vol>0?.06:.18);
+ }
  function draw(){
   var deg=-8+Math.max(0,Math.min(8000,rpm))/8000*188;
   needle.setAttribute('transform','rotate('+deg.toFixed(1)+' 100 112)');
@@ -174,14 +221,21 @@ if(btn&&needle&&val){
    b.style.height=on?(30+Math.random()*70)+'%':'14%';});
  }
  setInterval(function(){
-  if(holding)rpm=Math.min(7950,rpm+(7950-rpm)*.055+38);
-  else rpm=Math.max(900,rpm-(rpm-900)*.09-26);
-  if(heroEl)heroEl.classList.toggle('revving',holding&&rpm>4200);
-  if(holding&&rpm>5000)burst=3;
-  draw();
+  if(document.hidden){if(eng)eng.master.gain.setTargetAtTime(0,actx.currentTime,.05);return;}
+  if(holding){
+   rpm=Math.min(7950,rpm+(7950-rpm)*.055+38);
+   if(rpm>7600)rpm=7600+Math.random()*350; // corte de giro: agulha e som quicam
+  }else rpm=Math.max(900,rpm-(rpm-900)*.09-26);
+  if(heroEl)heroEl.classList.toggle('revving',holding&&rpm>4200&&!reduced);
+  if(holding&&rpm>5000&&!reduced)burst=3;
+  draw();engineSync();
  },50);
- function on(e){e.preventDefault();holding=true;btn.classList.add('revving');btn.textContent='SOLTA O PÉ!';}
- function off(){holding=false;btn.classList.remove('revving');btn.textContent='Segura e acelera';}
+ function on(e){e.preventDefault();holding=true;engineStart();
+  btn.classList.add('revving');btn.setAttribute('aria-pressed','true');
+  btn.textContent='SOLTA O PÉ!';}
+ function off(){holding=false;btn.classList.remove('revving');
+  btn.setAttribute('aria-pressed','false');btn.textContent='Segura e acelera';}
+ btn.setAttribute('aria-pressed','false');
  btn.addEventListener('pointerdown',on);
  ['pointerup','pointerleave','pointercancel','blur'].forEach(function(ev){btn.addEventListener(ev,off);});
  btn.addEventListener('keydown',function(e){if((e.key===' '||e.key==='Enter')&&!e.repeat)on(e);});
