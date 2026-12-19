@@ -25,5 +25,5 @@ $keys = $takeSet ?? array_keys($allTakes);
 </figure>
 <?php endforeach; ?>
 </div>
-<p class="wrap takes-note">Toca num take pra pausar ou reproduzir. Vídeos curtos ilustrativos da rotina da oficina demonstrativa.</p>
+<p class="wrap takes-note">Toque em um take para pausar ou reproduzir. Vídeos curtos ilustrativos da rotina da oficina demonstrativa.</p>
 </section>

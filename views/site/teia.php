@@ -1,7 +1,7 @@
 <section><div class="wrap">
 <p class="eyebrow">Teia de fluxo · o assistente obedece</p>
 <h2 class="big-title">A TEIA<br>DO FLUXO</h2>
-<p class="lead">Arrasta os blocos, edita a mensagem e salva — o assistente passa a responder com o texto novo. Variáveis: <code>{nome}</code> <code>{servico}</code> <code>{horario}</code>.</p>
+<p class="lead">Arraste os blocos, edite a mensagem e salve — o assistente passa a responder com o texto novo. Variáveis: <code>{nome}</code> <code>{servico}</code> <code>{horario}</code>.</p>
 <div class="teia-board" id="teia-board">
 <svg class="teia-lines" aria-hidden="true"></svg>
 <?php foreach ($blocks as $b): ?>

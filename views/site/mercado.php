@@ -2,7 +2,7 @@
 <section><div class="wrap">
 <p class="eyebrow">Compramos seu veículo · carro e moto</p>
 <h2 class="big-title">VENDE PRA<br>OFICINA.</h2>
-<p style="color:var(--mut);max-width:720px">Conta ano, km e estado: o sistema estima uma faixa demonstrativa na hora e registra tua oferta. A proposta final só depois da avaliação presencial — sem promessa falsa.</p>
+<p style="color:var(--mut);max-width:720px">Informe ano, km e estado: o sistema estima uma faixa demonstrativa na hora e registra sua oferta. A proposta final só depois da avaliação presencial — sem promessa falsa.</p>
 <div class="split">
 <form method="post" action="/compramos-seu-veiculo" class="panel"><?= csrf_field() ?>
 <input type="text" name="website" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true">
@@ -19,7 +19,7 @@
 <option value="excelente">Excelente, revisado</option><option value="bom" selected>Bom, rodando bem</option>
 <option value="regular">Regular, precisa de atenção</option><option value="precisa_reparo">Precisa de reparo</option>
 <option value="nao_roda">Não roda / parado</option></select>
-<label for="v-asking">Quanto tu quer? (opcional, R$)</label><input id="v-asking" name="asking" inputmode="decimal" placeholder="Ex.: 12000">
+<label for="v-asking">Quanto você quer? (opcional, R$)</label><input id="v-asking" name="asking" inputmode="decimal" placeholder="Ex.: 12000">
 <label for="v-notes">Detalhes (opcional)</label><textarea id="v-notes" name="notes" rows="3" placeholder="Documento, multas, defeitos conhecidos…"></textarea>
 <p><button class="btn">Estimar e enviar oferta →</button></p>
 </form>
@@ -28,7 +28,7 @@
 <article class="panel" aria-live="polite"><p class="eyebrow">Oferta registrada · <?= e($offer['code']) ?></p>
 <h3><?= e($offer['brand']) ?> <?= e($offer['model']) ?> <?= (int)$offer['year'] ?></h3>
 <p style="font-size:28px"><strong><?= money($offer['min_cents']) ?> – <?= money($offer['max_cents']) ?></strong></p>
-<p style="color:var(--mut)">Faixa demonstrativa pelo ano, km e estado informados. Traz pra avaliação presencial: documento, chave reserva e histórico mudam a proposta final. Status: <b>nova</b> — a oficina vê no painel.</p>
+<p style="color:var(--mut)">Faixa demonstrativa pelo ano, km e estado informados. Traga para a avaliação presencial: documento, chave reserva e histórico mudam a proposta final. Status: <b>nova</b> — a oficina vê no painel.</p>
 <p><a class="btn ghost" href="/onde-estamos">Onde trazer →</a></p></article>
 <?php else: ?>
 <article class="panel"><h3>Como funciona</h3>

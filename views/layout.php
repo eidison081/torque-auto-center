@@ -41,7 +41,7 @@
 <div class="assist">
 <div class="chat" aria-label="Assistente demonstrativo">
 <header><strong>Assistente Torque</strong><br><small>Demonstrativo e local — não é IA externa nem atendente humano.</small></header>
-<div class="msgs" aria-live="polite"><div class="msg">Fala! Sou o assistente demonstrativo da Torque. Escolhe uma opção:</div></div>
+<div class="msgs" aria-live="polite"><div class="msg">Olá! Sou o assistente demonstrativo da Torque. Escolha uma opção:</div></div>
 <div class="quick">
 <button data-q="Compramos">Compramos seu veículo</button><button data-q="Peças">Peças</button><button data-q="Troca">Troca da base</button><button data-q="Clube">Clube</button><button data-q="Simulador">Simulador</button><button data-q="Garagem">Garagem viva</button><button data-q="Agendar">Agendar</button>
 <button data-q="Acompanhar">Acompanhar</button><button data-q="Onde fica">Onde fica</button>

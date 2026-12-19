@@ -205,7 +205,7 @@ final class SiteController
         try { $offer = MarketService::submitVehicleOffer($_POST); }
         catch (\Throwable $e) { flash($e->getMessage(),'err'); redirect('/compramos-seu-veiculo'); }
         ob_start(); require dirname(__DIR__,2) . '/views/site/mercado.php'; $content = ob_get_clean();
-        self::render('Faixa estimada do teu veículo', $content);
+        self::render('Faixa estimada do seu veículo', $content);
     }
     public static function pecas(): void
     {

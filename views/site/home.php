@@ -54,7 +54,7 @@
 <span>CAR ZONE ✦ MOTO ZONE ✦ DIAGNÓSTICO ELETRÔNICO ✦ FREIOS ✦ SUSPENSÃO ✦ INJEÇÃO ✦ ELÉTRICA ✦ ALINHAMENTO ✦&nbsp;</span><span>CAR ZONE ✦ MOTO ZONE ✦ DIAGNÓSTICO ELETRÔNICO ✦ FREIOS ✦ SUSPENSÃO ✦ INJEÇÃO ✦ ELÉTRICA ✦ ALINHAMENTO ✦&nbsp;</span>
 </div></div>
 
-<section class="split-zones" id="zonas" aria-label="Escolhe tua zona">
+<section class="split-zones" id="zonas" aria-label="Escolha sua zona">
 <a class="zone-big car" href="/servicos?zona=carro">
 <img class="layer" data-depth="10" src="/assets/img/carro.webp" srcset="/assets/img/carro-mobile.webp 800w, /assets/img/carro.webp 1400w" sizes="(max-width:760px) 100vw, 60vw" alt="Mecânica fazendo diagnóstico eletrônico em carro" decoding="async">
 <span class="zone-ghost" aria-hidden="true">CAR</span>
@@ -93,7 +93,7 @@
 </div>
 <form method="post" action="/simulador" class="panel sim-form reveal"><?= csrf_field() ?>
 <p class="story-kicker">Simulador de revisão</p>
-<h3 class="machine-sim-title">Quantos km<br>tem tua máquina?</h3>
+<h3 class="machine-sim-title">Quantos km<br>tem sua máquina?</h3>
 <div class="zone-toggle" role="radiogroup" aria-label="Tipo de veículo">
 <label><input type="radio" name="zone" value="carro" checked><span>🚗 Carro</span></label>
 <label><input type="radio" name="zone" value="moto"><span>🏍️ Moto</span></label></div>
@@ -111,15 +111,15 @@
 <div class="stat reveal"><b data-count="<?= (int)$board['total'] ?>">0</b><span>veículos na<br>garagem agora</span></div>
 <div class="stat reveal"><b data-count="2">0</b><span>zonas com<br>equipe própria</span></div>
 <div class="stat reveal"><b data-count="4">0</b><span>mecânicos<br>com nome na ordem</span></div>
-<div class="stat reveal"><b data-count="20">0</b><span>segundos pra<br>simular a revisão</span></div>
+<div class="stat reveal"><b data-count="20">0</b><span>segundos para<br>simular a revisão</span></div>
 </section>
 
 <section class="story" id="como-funciona">
 <p class="story-kicker reveal">Do agendamento à entrega</p>
 <h2 class="story-title reveal">O sistema<br><em>faz.</em></h2>
-<div class="story-step reveal"><span class="story-num" aria-hidden="true">01</span><div><h3>Simula</h3><p>Km, uso e sintomas viram plano: o que fazer agora, o que esperar, peça no estoque e faixa estimada.</p></div></div>
-<div class="story-step alt reveal"><span class="story-num" aria-hidden="true">02</span><div><h3>Agenda sozinho</h3><p>O plano já traz horário livre do mecânico compatível. Um toque e a vaga é tua, sem representante.</p></div></div>
-<div class="story-step reveal"><span class="story-num" aria-hidden="true">03</span><div><h3>Acompanha ao vivo</h3><p>Elevador, etapa e foto da bancada no teu celular. Orçamento aprova ali mesmo, saldo sempre visível.</p></div></div>
+<div class="story-step reveal"><span class="story-num" aria-hidden="true">01</span><div><h3>Simule</h3><p>Km, uso e sintomas viram plano: o que fazer agora, o que esperar, peça no estoque e faixa estimada.</p></div></div>
+<div class="story-step alt reveal"><span class="story-num" aria-hidden="true">02</span><div><h3>Agenda sozinho</h3><p>O plano já traz horário livre do mecânico compatível. Um toque e a vaga é sua, sem representante.</p></div></div>
+<div class="story-step reveal"><span class="story-num" aria-hidden="true">03</span><div><h3>Acompanha ao vivo</h3><p>Elevador, etapa e foto da bancada no seu celular. Orçamento aprova ali mesmo, saldo sempre visível.</p></div></div>
 <div class="story-step alt reveal"><span class="story-num" aria-hidden="true">04</span><div><h3>Entrega provada</h3><p>Teste final registrado, peças velhas na caixa e histórico completo guardado na ordem.</p></div></div>
 </section>
 
@@ -135,7 +135,7 @@
 <div class="crew-row reveal"><span class="crew-idx" aria-hidden="true"><?= str_pad((string)$i, 2, '0', STR_PAD_LEFT) ?></span><strong><?= e($m['name']) ?></strong><span><?= e($m['role']) ?></span></div>
 <?php endforeach; ?>
 </div>
-<p class="crew-note reveal">Cada ordem tem um responsável com nome — tu sabe exatamente quem está mexendo na tua máquina.</p>
+<p class="crew-note reveal">Cada ordem tem um responsável com nome — você sabe exatamente quem está mexendo na sua máquina.</p>
 </div>
 </section>
 
@@ -160,5 +160,5 @@
 </div></div></section>
 
 <section class="mega-cta">
-<a href="/simulador"><span class="reveal">Barulho estranho?</span><strong class="reveal">Simula antes<br>de quebrar →</strong><small class="reveal">Plano, peça, tempo e horário em 20 segundos.</small></a>
+<a href="/simulador"><span class="reveal">Barulho estranho?</span><strong class="reveal">Simule antes<br>de quebrar →</strong><small class="reveal">Plano, peça, tempo e horário em 20 segundos.</small></a>
 </section>

@@ -1,5 +1,5 @@
 <section><div class="wrap" style="max-width:860px">
-<p class="eyebrow">Agendamento</p><h2 style="font-size:clamp(36px,6vw,60px)">Reserva teu horário</h2>
+<p class="eyebrow">Agendamento</p><h2 style="font-size:clamp(36px,6vw,60px)">Reserve seu horário</h2>
 <p style="color:var(--mut)">Horários calculados pela duração real do serviço e pela agenda do mecânico compatível. Domingo a oficina fecha.</p>
 <?php if (!empty($sim)): ?><div class="flash">Plano <strong><?= e($sim['code']) ?></strong> anexado: <?= e(trim($sim['brand'].' '.$sim['model'])) ?> · <?= number_format((int)$sim['km'],0,',','.') ?> km · faixa <?= money((int)$sim['estimate_min']) ?>–<?= money((int)$sim['estimate_max']) ?> · <?= intdiv((int)$sim['total_mins'],60) ?>h de bancada. A oficina já recebe o plano junto.</div><?php endif; ?>
 <form id="booking-form" method="post" action="/agendar" class="panel">
@@ -8,7 +8,7 @@
 <option value="carro" <?= $zone==='carro'?'selected':'' ?>>CAR ZONE — carro</option>
 <option value="moto" <?= $zone==='moto'?'selected':'' ?>>MOTO ZONE — moto</option></select></div>
 <div><label for="service">Serviço</label><select id="service" name="service_id" required>
-<option value="">Escolhe o serviço</option>
+<option value="">Escolha o serviço</option>
 <?php foreach ($services as $s): ?><option value="<?= (int)$s['id'] ?>" data-zone="<?= e($s['zone']) ?>" <?= $serviceId===(int)$s['id']?'selected':'' ?>><?= e($s['name']) ?> (<?= (int)$s['duration_minutes'] ?> min)</option><?php endforeach; ?>
 </select></div></div>
 <div class="row"><div><label for="mechanic">Mecânico</label><select id="mechanic" name="mechanic_id">
@@ -16,7 +16,7 @@
 <?php foreach ($mechanics as $m): ?><option value="<?= (int)$m['id'] ?>"><?= e($m['name']) ?> — <?= e($m['role']) ?></option><?php endforeach; ?>
 </select></div>
 <div><label for="date">Data</label><input id="date" type="date" name="date" value="<?= e($prefillDate ?? '') ?>" required min="<?= date('Y-m-d') ?>" max="<?= date('Y-m-d', strtotime('+30 days')) ?>"></div></div>
-<label>Horários livres</label><p id="slot-status" aria-live="polite" style="color:var(--mut)">Escolhe serviço e data.</p>
+<label>Horários livres</label><p id="slot-status" aria-live="polite" style="color:var(--mut)">Escolha serviço e data.</p>
 <div id="slots" class="slots"></div>
 <!-- mechanic_id = mecânico do slot escolhido (preenchido pelo JS); fica depois do select de preferência para valer no POST -->
 <input type="hidden" name="mechanic_id" id="slot-mechanic-id" value="">

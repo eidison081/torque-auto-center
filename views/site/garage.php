@@ -23,7 +23,7 @@
 <p class="bay-pct"><?= (int)$b['progress'] ?>% do caminho até a entrega</p>
 </div></article>
 <?php endforeach; ?>
-<?php if (!$board['bays']): ?><div class="panel"><h3>Elevadores livres</h3><p style="color:var(--mut)">Nenhum veículo agora. <a href="/simulador">Simula tua revisão</a> e entra pra garagem.</p></div><?php endif; ?>
+<?php if (!$board['bays']): ?><div class="panel"><h3>Elevadores livres</h3><p style="color:var(--mut)">Nenhum veículo agora. <a href="/simulador">Simule sua revisão</a> e entre para a garagem.</p></div><?php endif; ?>
 </div>
 <div class="cta" style="margin-top:34px"><div><h3 style="font-size:34px">Teu veículo aqui dentro?</h3>
 <p style="color:var(--mut)">Entra com código + telefone e vê etapa, fotos do mecânico e orçamento para aprovar no celular.</p></div>

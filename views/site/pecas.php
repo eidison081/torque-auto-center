@@ -17,8 +17,8 @@
 <p><button class="btn">Filtrar peças</button> <a class="btn ghost" href="/pecas">Limpar</a></p>
 </form>
 
-<?php if (!empty($reserved)): ?><div class="flash" role="status">Reserva <?= e($reserved['code']) ?>: <?= e($reserved['part']) ?> × <?= (int)$reserved['qty'] ?> guardada pra ti. Restam <?= (int)$reserved['stock_left'] ?> no estoque.</div><?php endif; ?>
-<?php if (!empty($trade)): ?><div class="flash" role="status">Troca <?= e($trade['code']) ?> aprovada na simulação: −<?= (int)$trade['discount_pct'] ?>% = <?= money($trade['credit_cents']) ?> de crédito<?= $trade['part'] ? ' em ' . e($trade['part']) . ', final ' . money($trade['final_cents']) : '' ?>. Traz a peça velha pra conferência.</div><?php endif; ?>
+<?php if (!empty($reserved)): ?><div class="flash" role="status">Reserva <?= e($reserved['code']) ?>: <?= e($reserved['part']) ?> × <?= (int)$reserved['qty'] ?> guardada para você. Restam <?= (int)$reserved['stock_left'] ?> no estoque.</div><?php endif; ?>
+<?php if (!empty($trade)): ?><div class="flash" role="status">Troca <?= e($trade['code']) ?> aprovada na simulação: −<?= (int)$trade['discount_pct'] ?>% = <?= money($trade['credit_cents']) ?> de crédito<?= $trade['part'] ? ' em ' . e($trade['part']) . ', final ' . money($trade['final_cents']) : '' ?>. Traga a peça velha para conferência.</div><?php endif; ?>
 
 <div class="check-grid">
 <?php foreach ($parts as $p): ?>
@@ -48,11 +48,11 @@
 <form method="post" action="/pecas/troca" class="panel"><?= csrf_field() ?>
 <label for="t-name">Teu nome</label><input id="t-name" name="name" required>
 <label for="t-phone">Telefone</label><input id="t-phone" name="phone" inputmode="tel" required>
-<label for="t-part">Peça nova que tu quer</label><select id="t-part" name="part_id">
+<label for="t-part">Peça nova que você quer</label><select id="t-part" name="part_id">
 <option value="0">Outra / ainda não sei</option>
 <?php foreach ($allParts as $p): ?><option value="<?= (int)$p['id'] ?>"><?= e($p['name']) ?> — <?= money((int)($p['sale_cents'] ?: $p['cost_cents'])) ?></option><?php endforeach; ?>
 </select>
-<label for="t-cat">Peça velha que tu vai deixar</label><input id="t-cat" name="category" placeholder="Ex.: carburador antigo da Titan">
+<label for="t-cat">Peça velha que você vai deixar</label><input id="t-cat" name="category" placeholder="Ex.: carburador antigo da Titan">
 <label for="t-cond">Estado da peça velha</label><select id="t-cond" name="condition">
 <option value="reutilizavel">Reutilizável (−25%)</option>
 <option value="recuperavel" selected>Recuperável (−18%)</option>

@@ -27,7 +27,7 @@ final class RevisionService
             ['key'=>'oleo','name'=>'Óleo do motor + filtro','interval'=>10000,'mins'=>45,'min'=>26000,'max'=>39000,'sku'=>'FLT-001','service'=>1,'why'=>'Base de qualquer revisão séria.'],
             ['key'=>'freio','name'=>'Pastilhas dianteiras + fluido DOT4','interval'=>30000,'mins'=>80,'min'=>32000,'max'=>48000,'sku'=>'PAS-014','service'=>2,'why'=>'Espessura medida e registrada na ordem.'],
             ['key'=>'velas','name'=>'Velas de ignição + filtro de ar','interval'=>40000,'mins'=>50,'min'=>24000,'max'=>36000,'sku'=>'VEL-009','service'=>1,'why'=>'Consumo e falha de aceleração.'],
-            ['key'=>'suspensao','name'=>'Inspeção de suspensão e direção','interval'=>40000,'mins'=>60,'min'=>0,'max'=>62000,'sku'=>'AMT-220','service'=>3,'why'=>'Inspeção no elevador; troca só com tua aprovação.'],
+            ['key'=>'suspensao','name'=>'Inspeção de suspensão e direção','interval'=>40000,'mins'=>60,'min'=>0,'max'=>62000,'sku'=>'AMT-220','service'=>3,'why'=>'Inspeção no elevador; troca só com sua aprovação.'],
             ['key'=>'ar','name'=>'Ar-condicionado: higienização + filtro de cabine','interval'=>20000,'mins'=>55,'min'=>16000,'max'=>24000,'sku'=>null,'service'=>5,'why'=>'Cheiro ruim e vidro embaçando têm solução.'],
             ['key'=>'bateria','name'=>'Teste de bateria e alternador','interval'=>36000,'mins'=>20,'min'=>0,'max'=>48000,'sku'=>'BAT-060','service'=>4,'why'=>'Teste no plano; troca só se reprovar.'],
             ['key'=>'injecao','name'=>'Diagnóstico eletrônico completo (scanner)','interval'=>50000,'mins'=>70,'min'=>20000,'max'=>30000,'sku'=>null,'service'=>4,'why'=>'Lê falhas gravadas antes de virar defeito.'],

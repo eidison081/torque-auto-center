@@ -11,7 +11,7 @@
 <div class="panel"><h3>Como funciona</h3>
 <p>1 ponto por R$1 pago. 100 pontos = R$1 de crédito, teto de R$45 por ordem — crédito só do banco, nunca do navegador.</p>
 <p>Teu código de indicação: <b class="code-big"><?= e($club['referral_code'] ?? '—') ?></b></p>
-<p style="color:var(--mut)">Amigo indicado ganha 15% na primeira ordem; tu ganha 200 pontos. Um uso por telefone, sem autoindicação — validado no servidor.</p></div>
+<p style="color:var(--mut)">Amigo indicado ganha 15% na primeira ordem; você ganha 200 pontos. Um uso por telefone, sem autoindicação — validado no servidor.</p></div>
 <form method="post" action="/clube/indicar" class="panel"><?= csrf_field() ?>
 <h3>Recebeu uma indicação?</h3>
 <label>Código de quem indicou</label><input name="code" required placeholder="Ex.: TORQUE0001">

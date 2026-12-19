@@ -84,7 +84,7 @@ final class BookingService
             foreach ($candidates as $m) {
                 if (in_array($time, self::mechanicSlots($pdo, $m, $service, $date), true)) { $chosen = $m; break; }
             }
-            if (!$chosen) throw new \RuntimeException('Horário indisponível. Escolhe outro horário.');
+            if (!$chosen) throw new \RuntimeException('Horário indisponível. Escolha outro horário.');
             // cliente/veículo
             $st = $pdo->prepare('SELECT * FROM customers WHERE phone=?'); $st->execute([$phone]); $customer = $st->fetch();
             if (!$customer) { $pdo->prepare('INSERT INTO customers(name,phone,email) VALUES(?,?,?)')->execute([$name,$phone,trim((string)($input['email']??'')) ?: null]); $customerId = (int)$pdo->lastInsertId(); }

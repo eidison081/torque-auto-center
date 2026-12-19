@@ -1,6 +1,6 @@
 <section class="sim-hero"><div class="wrap">
-<p class="eyebrow">Simulador de revisão · o sistema decide, tu aprova</p>
-<h2 class="sim-title">Quanto falta<br>pra tua máquina<br><em>quebrar?</em></h2>
+<p class="eyebrow">Simulador de revisão · o sistema decide, você aprova</p>
+<h2 class="sim-title">Quanto falta<br>para sua máquina<br><em>quebrar?</em></h2>
 <p class="sim-lead">Informa km, uso e sintomas. O sistema monta o plano item a item, confere peça no estoque real, soma o tempo de bancada, estima a faixa e já mostra horário livre de verdade. Sem falar com representante.</p>
 </div></section>
 <?php $takeSet=['moto-depois','pintura','carro-conserto']; $takeKicker='O depois · takes ilustrativos'; $takeTitle='É assim que<br><em>ela volta.</em>'; include __DIR__ . '/takes.php'; ?>
@@ -13,7 +13,7 @@
 <div class="row"><div><label for="brand">Marca</label><input id="brand" name="brand" value="<?= e($input['brand']??'') ?>" placeholder="Honda, Toyota…"></div>
 <div><label for="model">Modelo</label><input id="model" name="model" value="<?= e($input['model']??'') ?>" placeholder="CB 500F, Corolla…"></div></div>
 <div class="row"><div><label for="year">Ano</label><input id="year" name="year" type="number" min="1990" max="2030" value="<?= e($input['year']??'') ?>" placeholder="2022"></div>
-<div><label for="usage">Como tu usa?</label><select id="usage" name="usage">
+<div><label for="usage">Como você usa?</label><select id="usage" name="usage">
 <option value="urbano" <?= ($input['usage']??'')==='urbano'?'selected':'' ?>>Cidade / dia a dia</option>
 <option value="estrada" <?= ($input['usage']??'')==='estrada'?'selected':'' ?>>Estrada / viagem</option>
 <option value="pesado" <?= ($input['usage']??'')==='pesado'?'selected':'' ?>>Pesado: entrega, app, trilha</option></select></div></div>
@@ -29,7 +29,7 @@
 <?php endforeach; ?></div>
 <?php endforeach; ?></fieldset>
 <p><button class="btn sim-go" type="submit">Montar meu plano →</button></p>
-<p class="sim-note">Faixa estimada demonstrativa. O orçamento fechado nasce do diagnóstico com foto — e tu aprova no celular antes de qualquer troca.</p>
+<p class="sim-note">Faixa estimada demonstrativa. O orçamento fechado nasce do diagnóstico com foto — e você aprova no celular antes de qualquer troca.</p>
 </form>
 
 <div class="sim-result" aria-live="polite">
@@ -76,7 +76,7 @@
 <?php foreach ($plan['slots'] as $s): ?>
 <a class="slot slot-link" href="/agendar?zona=<?= e($plan['zone']) ?>&amp;servico=<?= (int)$plan['service_id'] ?>&amp;sim=<?= e($code) ?>&amp;data=<?= e($s['date']) ?>"><?= e($s['date_label']) ?> · <?= e($s['time']) ?> · <?= e(explode(' ',$s['mechanic'])[0]) ?></a>
 <?php endforeach; ?></div>
-<p style="color:var(--mut)">Toca num horário: o plano <?= e($code) ?> vai junto pro agendamento.</p>
+<p style="color:var(--mut)">Toque em um horário: o plano <?= e($code) ?> vai junto para o agendamento.</p>
 <?php else: ?><p style="color:var(--mut)">Agenda cheia nos próximos dias — <a href="/agendar?zona=<?= e($plan['zone']) ?>&amp;servico=<?= (int)$plan['service_id'] ?>&amp;sim=<?= e($code) ?>">escolhe outra data</a>.</p><?php endif; ?>
 </div>
 <?php endif; ?>

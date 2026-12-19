@@ -1,7 +1,7 @@
 <section><div class="wrap">
 <p class="eyebrow">Prova, não promessa</p>
 <h2 class="big-title">ANTES × DEPOIS</h2>
-<p class="lead">Arrasta o controle e compara. Imagens ilustrativas geradas por IA, como sinalizado — na ordem real, a foto é do teu veículo, publicada pelo mecânico.</p>
+<p class="lead">Arraste o controle e compare. Imagens ilustrativas geradas por IA, como sinalizado — na ordem real, a foto é do seu veículo, publicada pelo mecânico.</p>
 <div class="compare-grid">
 <?php foreach ([['Moto: da bancada pra rua','/assets/img/posters/moto-conserto.webp','/assets/img/posters/moto-depois.webp'],
 ['Carro: desmontado × pronto','/assets/img/posters/carro-desmontado.webp','/assets/img/posters/carro-conserto.webp'],

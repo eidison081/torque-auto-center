@@ -321,17 +321,30 @@ final class Db
             $pdo->prepare('UPDATE customers SET referral_code=? WHERE id=?')->execute(['TORQUE' . str_pad((string)$c['id'], 4, '0', STR_PAD_LEFT), $c['id']]);
         if ((int)$pdo->query('SELECT COUNT(*) FROM flow_blocks')->fetchColumn() === 0) {
             $blocks = [
-                ['saudacao','Saudação','Fala! Sou o assistente demonstrativo da Torque. Quer simular a revisão ou acompanhar teu veículo?',40,40],
-                ['simulador','Simulador','Me diz a zona e o km que eu monto teu plano: item a item, peça no estoque e horário real.',300,40],
-                ['garagem','Garagem viva','Olha os elevadores ao vivo: etapa, mecânico e progresso de cada ordem.',560,40],
-                ['agendar','Agendar','Escolhe serviço, mecânico e horário livre de verdade — sem sobreposição.',40,220],
-                ['acompanhar','Acompanhar','Código da ordem + telefone e tu vê foto da bancada, orçamento e saldo.',300,220],
-                ['clube','Clube Torque','Cada R$1 pago vira 1 ponto. Indica um amigo: ele ganha 15%, tu ganha 200 pontos.',560,220],
+                ['saudacao','Saudação','Olá! Sou o assistente demonstrativo da Torque. Quer simular a revisão ou acompanhar seu veículo?',40,40],
+                ['simulador','Simulador','Informe a zona e o km que eu monto seu plano: item a item, peça no estoque e horário real.',300,40],
+                ['garagem','Garagem viva','Veja os elevadores ao vivo: etapa, mecânico e progresso de cada ordem.',560,40],
+                ['agendar','Agendar','Escolha serviço, mecânico e horário livre de verdade — sem sobreposição.',40,220],
+                ['acompanhar','Acompanhar','Código da ordem + telefone e você vê foto da bancada, orçamento e saldo.',300,220],
+                ['clube','Clube Torque','Cada R$1 pago vira 1 ponto. Indique um amigo: ele ganha 15%, você ganha 200 pontos.',560,220],
                 ['humano','Humano / WhatsApp','Quer falar com a oficina? WhatsApp demonstrativo no rodapé (número fictício).',300,400],
             ];
             $st = $pdo->prepare('INSERT INTO flow_blocks(slug,title,message,x,y) VALUES(?,?,?,?,?)');
             foreach ($blocks as $b) $st->execute($b);
         }
+        // Tratamento "você" (19/12/2026): atualiza só os textos-padrão antigos
+        // ainda intactos no banco ao vivo, preservando edições feitas na Teia.
+        $voceFlow = [
+            ['saudacao','Fala! Sou o assistente demonstrativo da Torque. Quer simular a revisão ou acompanhar teu veículo?','Olá! Sou o assistente demonstrativo da Torque. Quer simular a revisão ou acompanhar seu veículo?'],
+            ['simulador','Me diz a zona e o km que eu monto teu plano: item a item, peça no estoque e horário real.','Informe a zona e o km que eu monto seu plano: item a item, peça no estoque e horário real.'],
+            ['garagem','Olha os elevadores ao vivo: etapa, mecânico e progresso de cada ordem.','Veja os elevadores ao vivo: etapa, mecânico e progresso de cada ordem.'],
+            ['agendar','Escolhe serviço, mecânico e horário livre de verdade — sem sobreposição.','Escolha serviço, mecânico e horário livre de verdade — sem sobreposição.'],
+            ['acompanhar','Código da ordem + telefone e tu vê foto da bancada, orçamento e saldo.','Código da ordem + telefone e você vê foto da bancada, orçamento e saldo.'],
+            ['clube','Cada R$1 pago vira 1 ponto. Indica um amigo: ele ganha 15%, tu ganha 200 pontos.','Cada R$1 pago vira 1 ponto. Indique um amigo: ele ganha 15%, você ganha 200 pontos.'],
+        ];
+        $updFlow = $pdo->prepare('UPDATE flow_blocks SET message=? WHERE slug=? AND message=?');
+        foreach ($voceFlow as [$slug,$old,$new]) $updFlow->execute([$new,$slug,$old]);
+        $pdo->prepare("UPDATE services SET description='Retentores, óleo de bengala e regulagem para o seu peso e uso.' WHERE slug='suspensao-moto' AND description='Retentores, óleo de bengala e regulagem para o teu peso e uso.'")->execute();
         if ((int)$pdo->query('SELECT COUNT(*) FROM fleet_vehicles')->fetchColumn() === 0) {
             $today = new \DateTimeImmutable('today', new \DateTimeZone('America/Recife'));
             $fleet = [
@@ -416,7 +429,7 @@ final class Db
             ['moto','Freios de moto','freios-moto','Pastilhas, disco, fluido e sangria com teste de pista interno.',60,'freios-moto'],
             ['moto','Kit relação','relacao-moto','Corrente, coroa e pinhão com alinhamento e lubrificação na medida.',60,'relacao'],
             ['moto','Elétrica de moto','eletrica-moto','Bateria, estator, regulador, chicote e iluminação diagnosticados item a item.',90,'eletrica-moto'],
-            ['moto','Suspensão de moto','suspensao-moto','Retentores, óleo de bengala e regulagem para o teu peso e uso.',120,'revisao-moto'],
+            ['moto','Suspensão de moto','suspensao-moto','Retentores, óleo de bengala e regulagem para o seu peso e uso.',120,'revisao-moto'],
         ];
         $st = $pdo->prepare('INSERT INTO services(zone,name,slug,description,duration_minutes,specialty) VALUES(?,?,?,?,?,?)');
         foreach ($services as $s) $st->execute($s);

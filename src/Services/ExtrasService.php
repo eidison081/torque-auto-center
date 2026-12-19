@@ -68,10 +68,10 @@ final class ExtrasService
         // sintoma de outra zona não direciona para serviço errado
         if ($zone === 'carro') $sym = array_values(array_diff($sym, ['corrente']));
         else $sym = array_values(array_diff($sym, ['ar_fraco']));
-        if (!$sym) throw new \RuntimeException('Marca pelo menos um sintoma da zona do veículo pra eu diagnosticar.');
+        if (!$sym) throw new \RuntimeException('Marque pelo menos um sintoma da zona do veículo para eu diagnosticar.');
         $rules = [
             'barulho_freio'=>['Pastilha no fim / disco riscado','alta', $zone==='moto'?'freios-moto':'freios-carro','Chiado metálico ao frear é o aviso sonoro da pastilha. Não adia: disco novo sai mais caro.'],
-            'pedal_mole'=>['Fluido de freio vencido ou vazamento','critica',$zone==='moto'?'freios-moto':'freios-carro','Pedal/manete mole é segurança: não roda assim. Guincho ou vem devagar direto pra cá.'],
+            'pedal_mole'=>['Fluido de freio vencido ou vazamento','critica',$zone==='moto'?'freios-moto':'freios-carro','Pedal/manete mole é segurança: não rode assim. Guincho ou venha devagar direto para cá.'],
             'vibracao'=>['Balanceamento, pneu deformado ou coxim','media',$zone==='moto'?'suspensao-moto':'alinhamento-carro','Vibração que cresce com a velocidade aponta roda/pneu; em marcha lenta, coxim do motor.'],
             'nao_liga'=>['Bateria, motor de partida ou chave codificada','alta',$zone==='moto'?'eletrica-moto':'injecao-carro','Teste de bateria e queda de tensão na partida separam os três em minutos.'],
             'falhando'=>['Vela, bico injetor ou sensor','media',$zone==='moto'?'injecao-moto':'injecao-carro','Falha sob carga costuma ser ignição; em marcha lenta, alimentação/sensor. Scanner confirma.'],
@@ -94,7 +94,7 @@ final class ExtrasService
         unset($c);
         $top = $causes[0]['urgency'];
         $verdict = $top==='critica' ? 'Não roda assim — traz hoje ou chama guincho.' :
-            ($top==='alta' ? 'Agenda nesta semana, antes de virar prejuízo maior.' : 'Dá pra agendar com calma, mas não ignora.');
+            ($top==='alta' ? 'Agende nesta semana, antes de virar prejuízo maior.' : 'Dá pra agendar com calma, mas não ignore.');
         $code = 'DIA-' . strtoupper(bin2hex(random_bytes(3)));
         $pdo->prepare('INSERT INTO diagnostic_results(code,zone,symptoms,result_json) VALUES(?,?,?,?)')
             ->execute([$code,$zone,json_encode($sym),json_encode($causes)]);
@@ -453,7 +453,7 @@ final class ExtrasService
             }
             $prev = $line; $off += 1 + $stride;
         }
-        if ($ink < 50) throw new \RuntimeException('Assinatura vazia — desenha no quadro antes de aprovar.');
+        if ($ink < 50) throw new \RuntimeException('Assinatura vazia — desenhe no quadro antes de aprovar.');
         return $bin;
     }
 
@@ -487,7 +487,7 @@ final class ExtrasService
         método identificado, sem alegar certificação digital. Atômico. */
     public static function signApproval(int $orderId, string $name, string $signatureData): void
     {
-        $name = trim($name); if ($name === '') throw new \RuntimeException('Assina com teu nome.');
+        $name = trim($name); if ($name === '') throw new \RuntimeException('Assine com seu nome.');
         self::validateSignaturePng($signatureData);
         $pdo = Db::pdo(); $pdo->exec('BEGIN IMMEDIATE');
         try {

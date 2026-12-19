@@ -30,7 +30,7 @@ $stages=['recebido','diagnostico','aguardando_peca','em_servico','pronto','entre
 <?php foreach ($stages as $i=>$s): ?><div class="tl <?= $idx!==false && $i<$idx?'done':($i===$idx?'now':'') ?>"><?= e(stage_label($s)) ?></div><?php endforeach; ?>
 </div>
 <?php if (!empty($order['diagnosis'])): ?><p><strong>Diagnóstico:</strong> <?= e($order['diagnosis']) ?></p><?php endif; ?>
-<h3 style="margin-top:24px">Da bancada pra ti <span class="demo-tag">foto do mecânico</span></h3>
+<h3 style="margin-top:24px">Da bancada para você <span class="demo-tag">foto do mecânico</span></h3>
 <div class="events" id="events-feed">
 <?php foreach ($events as $ev): ?>
 <article class="event">
@@ -66,7 +66,7 @@ $stages=['recebido','diagnostico','aguardando_peca','em_servico','pronto','entre
 <?php else: ?><p style="color:var(--mut)">Garantia é emitida na entrega do veículo — ainda não concedida.</p><?php endif; ?>
 <h3>Clube Torque</h3>
 <?php if (!empty($club)): ?><p><b><?= number_format($club['points'],0,',','.') ?> pontos</b> · <?= e($club['level']) ?> · crédito <?= money($club['credit_cents']) ?><br>
-Código de indicação: <b><?= e($club['referral_code'] ?? '—') ?></b> (amigo −15%, tu +200 pts)</p><?php endif; ?>
+Código de indicação: <b><?= e($club['referral_code'] ?? '—') ?></b> (amigo −15%, você +200 pts)</p><?php endif; ?>
 <?php if (!empty($queue)): ?><p>Fila de elevadores: posição <b><?= (int)$queue['position'] ?></b><?= $queue['eta_min'] ? ' · espera estimada ~'.(int)$queue['eta_min'].' min' : ' · na bancada' ?></p><?php endif; ?>
 </div></div>
 

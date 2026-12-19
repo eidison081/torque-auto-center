@@ -28,7 +28,7 @@
 ['ronco','Som 5 — ronco com velocidade',['rolamento'=>'Rolamento de roda','freio'=>'Freio','correia'=>'Correia']]]; ?>
 <?php foreach ($quiz as [$key,$label,$opts]): ?>
 <div class="quiz-row"><button type="button" class="btn small ghost" data-noise="<?= $key ?>">▶ Ouvir</button>
-<label style="flex:1"><?= e($label) ?><select name="<?= $key ?>" required><option value="">Escolhe uma opção…</option><?php foreach ($opts as $v=>$t): ?><option value="<?= $v ?>"><?= e($t) ?></option><?php endforeach; ?></select></label></div>
+<label style="flex:1"><?= e($label) ?><select name="<?= $key ?>" required><option value="">Escolha uma opção…</option><?php foreach ($opts as $v=>$t): ?><option value="<?= $v ?>"><?= e($t) ?></option><?php endforeach; ?></select></label></div>
 <?php endforeach; ?>
 <p><button class="btn">Ver meu ouvido</button></p>
 </form>

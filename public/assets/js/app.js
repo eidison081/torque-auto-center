@@ -1,8 +1,8 @@
 (function(){
 "use strict";
 // Hero: toque longo não abre menu da imagem (callout/drag/contextmenu)
-var heroBg=document.querySelector('.mega-hero img.bg');
-if(heroBg){['contextmenu','dragstart','selectstart'].forEach(function(ev){heroBg.addEventListener(ev,function(e){e.preventDefault();});});}
+var heroSec=document.querySelector('.mega-hero');
+if(heroSec){['contextmenu','dragstart','selectstart'].forEach(function(ev){heroSec.addEventListener(ev,function(e){e.preventDefault();});});}
 var burger=document.querySelector('.burger'),nav=document.querySelector('nav.main');
 if(burger&&nav)burger.addEventListener('click',function(){var o=nav.classList.toggle('open');burger.setAttribute('aria-expanded',o);});
 // Agendamento: horários reais da API, descarta resposta antiga
@@ -15,7 +15,7 @@ if(form){
   if(service.selectedOptions[0]&&service.selectedOptions[0].hidden)service.value='';}
  function load(){
   timeInput.value='';mechInput.value='';slots.innerHTML='';
-  if(!service.value||!date.value){status.textContent='Escolhe serviço e data para ver os horários.';return;}
+  if(!service.value||!date.value){status.textContent='Escolha serviço e data para ver os horários.';return;}
   if(ctrl)ctrl.abort();ctrl=new AbortController();status.textContent='Buscando horários…';
   var q=new URLSearchParams({service_id:service.value,date:date.value});
   if(mech.value)q.set('mechanic_id',mech.value);
@@ -30,7 +30,7 @@ if(form){
  zone.addEventListener('change',function(){filterServices();load();});
  [service,mech,date].forEach(function(el){el.addEventListener('change',load);});
  filterServices();load();
- form.addEventListener('submit',function(e){if(!timeInput.value||!mechInput.value){e.preventDefault();status.textContent='Escolhe um horário antes de confirmar.';slots.scrollIntoView({behavior:'smooth'});}});
+ form.addEventListener('submit',function(e){if(!timeInput.value||!mechInput.value){e.preventDefault();status.textContent='Escolha um horário antes de confirmar.';slots.scrollIntoView({behavior:'smooth'});}});
 }
 // Assistente demonstrativo local (não é IA externa nem atendente humano)
 // Mensagens vêm da teia: window.TORQUE_FLOW = {slug: message} injetado pelo layout;
@@ -59,14 +59,14 @@ if(assist){
  function say(t,me){var d=document.createElement('div');d.className='msg'+(me?' me':'');d.textContent=me?t:fill(t);msgs.appendChild(d);msgs.scrollTop=msgs.scrollHeight;}
  var answers={
   'Horários':'Funcionamos seg a sáb, 8h às 18h, com pausa das 12h às 13h. Domingo a oficina descansa.',
-  'Simulador':'Em Simulador, informa km, uso e sintomas: o sistema monta o plano, confere peça no estoque e mostra horário livre.',
-  'Garagem':'Na Garagem viva tu vê os elevadores agora: etapa, mecânico e progresso de cada veículo.',
+  'Simulador':'Em Simulador, informe km, uso e sintomas: o sistema monta o plano, confere peça no estoque e mostra horário livre.',
+  'Garagem':'Na Garagem viva você vê os elevadores agora: etapa, mecânico e progresso de cada veículo.',
   'Agendar':'Toca em Agendar, escolhe CAR ZONE ou MOTO ZONE, serviço, dia e horário. Ou simula antes e o plano vai junto.',
   'Acompanhar':'Em Acompanhar, entra com o código da ordem + telefone, ou usa a demonstração em um clique.',
   'Compramos':'Compramos carro e moto: em Compramos seu veículo, informa ano, km e estado e recebe a faixa estimada na hora.',
-  'Peças':'No balcão de Peças tem injeção e carburado com estoque real. Reserva e a baixa acontece na hora.',
+  'Peças':'No balcão de Peças tem injeção e carburado com estoque real. Reserve e a baixa acontece na hora.',
   'Troca':'Deixa a peça velha e ganha desconto na nova: reutilizável −25%, recuperável −18%, sucata −8%.',
-  'Clube':'No Clube Torque, cada R$1 pago vira 1 ponto. Indica um amigo: ele ganha 15% e tu ganha 200 pontos.',
+  'Clube':'No Clube Torque, cada R$1 pago vira 1 ponto. Indique um amigo: ele ganha 15% e você ganha 200 pontos.',
   'Onde fica':'Av. das Oficinas, 1000 — Cabo de Santo Agostinho/PE (demonstrativo). Mapa e redes em Onde estamos.'};
  var slugs={'Clube':'clube','Simulador':'simulador','Garagem':'garagem','Agendar':'agendar',
   'Acompanhar':'acompanhar','Compramos':'compramos','Peças':'pecas','Troca':'troca',
