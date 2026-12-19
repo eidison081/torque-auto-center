@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /painel
+Disallow: /acompanhar
+Sitemap: https://torque-auto-center.ct.ws/sitemap.xml

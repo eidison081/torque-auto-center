@@ -1,0 +1,5 @@
+php_admin_engine off
+<FilesMatch "\.(php|phtml|phar|cgi|pl)$">
+  Require all denied
+</FilesMatch>
+Options -ExecCGI

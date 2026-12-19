@@ -31,3 +31,20 @@ function rate_limit(string $bucket, int $max, int $windowSeconds): bool
         $pdo->exec('COMMIT'); return true;
     } catch (\Throwable $ex) { $pdo->exec('ROLLBACK'); throw $ex; }
 }
+
+function torque_config(): array { static $c=null; return $c ??= require dirname(__DIR__,2).'/config.php'; }
+function demo_mode(): bool { return (bool)(torque_config()['demo_mode'] ?? false); }
+/** Interpreta valor monetário brasileiro e devolve centavos inteiros. */
+function parse_brl(string $raw): int {
+    $v = trim(str_replace(['R$',' '], '', $raw));
+    if ($v === '' || str_starts_with($v,'-') || str_starts_with($v,'+')) throw new InvalidArgumentException('Valor monetário inválido.');
+    if (preg_match('/^\d+$/', $v)) $cents = (int)$v * 100;
+    elseif (preg_match('/^\d{1,3}(\.\d{3})+$/', $v)) $cents = (int)str_replace('.','',$v) * 100;
+    elseif (preg_match('/^\d+,\d{1,2}$/', $v)) { [$i,$d]=explode(',',$v); $cents=(int)$i*100+(int)str_pad($d,2,'0'); }
+    elseif (preg_match('/^\d{1,3}(\.\d{3})+,\d{1,2}$/', $v)) { [$i,$d]=explode(',',$v); $cents=(int)str_replace('.','',$i)*100+(int)str_pad($d,2,'0'); }
+    elseif (preg_match('/^\d+\.\d{1,2}$/', $v) && !preg_match('/^\d{1,3}\.\d{3}$/', $v)) { [$i,$d]=explode('.',$v); $cents=(int)$i*100+(int)str_pad($d,2,'0'); }
+    else throw new InvalidArgumentException('Valor monetário inválido. Usa ex.: 1.500,50');
+    if ($cents < 0 || $cents > 100000000) throw new InvalidArgumentException('Valor fora do limite permitido.');
+    return $cents;
+}
+function client_ip(): string { return (string)($_SERVER['REMOTE_ADDR'] ?? 'cli'); }

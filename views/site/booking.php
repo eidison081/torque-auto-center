@@ -3,7 +3,7 @@
 <p style="color:var(--mut)">Horários calculados pela duração real do serviço e pela agenda do mecânico compatível. Domingo a oficina fecha.</p>
 <?php if (!empty($sim)): ?><div class="flash">Plano <strong><?= e($sim['code']) ?></strong> anexado: <?= e(trim($sim['brand'].' '.$sim['model'])) ?> · <?= number_format((int)$sim['km'],0,',','.') ?> km · faixa <?= money((int)$sim['estimate_min']) ?>–<?= money((int)$sim['estimate_max']) ?> · <?= intdiv((int)$sim['total_mins'],60) ?>h de bancada. A oficina já recebe o plano junto.</div><?php endif; ?>
 <form id="booking-form" method="post" action="/agendar" class="panel">
-<?= csrf_field() ?><input type="hidden" name="time" value=""><input type="hidden" name="chosen_mechanic_id" value="">
+<?= csrf_field() ?><input type="hidden" name="time" value="">
 <div class="row"><div><label for="zone">Zona</label><select id="zone" name="zone">
 <option value="carro" <?= $zone==='carro'?'selected':'' ?>>CAR ZONE — carro</option>
 <option value="moto" <?= $zone==='moto'?'selected':'' ?>>MOTO ZONE — moto</option></select></div>
@@ -18,6 +18,8 @@
 <div><label for="date">Data</label><input id="date" type="date" name="date" value="<?= e($prefillDate ?? '') ?>" required min="<?= date('Y-m-d') ?>" max="<?= date('Y-m-d', strtotime('+30 days')) ?>"></div></div>
 <label>Horários livres</label><p id="slot-status" aria-live="polite" style="color:var(--mut)">Escolhe serviço e data.</p>
 <div id="slots" class="slots"></div>
+<!-- mechanic_id = mecânico do slot escolhido (preenchido pelo JS); fica depois do select de preferência para valer no POST -->
+<input type="hidden" name="mechanic_id" id="slot-mechanic-id" value="">
 <div class="row"><div><label for="name">Teu nome</label><input id="name" name="name" required autocomplete="name"></div>
 <div><label for="phone">Telefone / WhatsApp</label><input id="phone" name="phone" required inputmode="tel" autocomplete="tel" placeholder="(81) 99999-9999"></div></div>
 <div class="row"><div><label for="vehicle">Veículo (marca e modelo)</label><input id="vehicle" name="vehicle" value="<?= !empty($sim) ? e(trim($sim['brand'].' '.$sim['model'])) : '' ?>" placeholder="Ex.: Honda CB 500F"></div>

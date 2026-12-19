@@ -1,5 +1,8 @@
 <?php /** Painel: ofertas de compra, reservas de peças e trocas da base. */ ?>
+<?php $tabs=['/painel'=>'Dashboard','/painel/ordens'=>'Ordens','/painel/agenda'=>'Agenda','/painel/veiculos'=>'Veículos','/painel/mecanicos'=>'Mecânicos','/painel/estoque'=>'Estoque','/painel/caixa'=>'Caixa','/painel/mensagens'=>'Mensagens','/painel/mercado'=>'Mercado','/painel/inteligencia'=>'Inteligência']; $cur=parse_url($_SERVER['REQUEST_URI']??'/painel',PHP_URL_PATH); ?>
 <section><div class="wrap">
+<p class="eyebrow">Painel da oficina · sem senha para avaliação</p>
+<nav class="admin-nav" aria-label="Painel da oficina"><?php foreach($tabs as $u=>$l): ?><a class="<?= $cur===$u?'on':'' ?>" href="<?= $u ?>"<?= $cur===$u?' aria-current="page"':'' ?>><?= $l ?></a><?php endforeach; ?></nav>
 <p class="eyebrow">Painel · mercado Torque</p>
 <h2 class="big-title">COMPRA, PEÇA<br>E TROCA.</h2>
 <p style="color:var(--mut)"><a href="/painel">← Painel</a> · Telefones mascarados nesta lista.</p>

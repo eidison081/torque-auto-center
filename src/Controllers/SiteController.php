@@ -106,7 +106,8 @@ final class SiteController
     public static function quizBarulho(): void
     {
         $input = ['zone'=>'carro','symptoms'=>[]]; $diag = null;
-        $quizResult = ExtrasService::noiseQuiz($_POST);
+        try { $quizResult = ExtrasService::noiseQuiz($_POST); }
+        catch (\Throwable $e) { flash($e->getMessage(),'err'); redirect('/diagnostico'); }
         ob_start(); require dirname(__DIR__,2) . '/views/site/extras.php'; $content = ob_get_clean();
         self::render('Quiz do barulho', $content);
     }
@@ -123,7 +124,9 @@ final class SiteController
         $time = (string)($_GET['hora'] ?? '14:00');
         if (!BookingService::validDate($date)) $date = date('Y-m-d', strtotime('+1 day'));
         if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time)) $time = '14:00';
-        $dyn = ExtrasService::dynamicPrice($date, $time);
+        $base = max(0, min(100000000, (int)($_GET['base'] ?? 0)));
+        try { $dyn = ExtrasService::dynamicPrice($date, $time, $base); }
+        catch (\Throwable) { $dyn = ExtrasService::dynamicPrice(date('Y-m-d', strtotime('+1 day')), '14:00', $base); }
         ob_start(); require dirname(__DIR__,2) . '/views/site/clube.php'; $content = ob_get_clean();
         self::render('Clube Torque', $content);
     }
@@ -146,6 +149,19 @@ final class SiteController
         catch (\Throwable $e) { flash($e->getMessage(),'err'); }
         redirect('/frota');
     }
+    public static function frotaKm(): void
+    {
+        try { ExtrasService::updateFleetKm((int)($_POST['id'] ?? 0), (int)($_POST['km'] ?? 0)); flash('Km da frota atualizado.'); }
+        catch (\Throwable $e) { flash($e->getMessage(),'err'); }
+        redirect('/frota');
+    }
+    public static function frotaManutencao(): void
+    {
+        try { $r = ExtrasService::recordFleetMaintenance((int)($_POST['id'] ?? 0), (int)($_POST['km'] ?? 0));
+            flash('Manutenção registrada. Próxima revisão: ' . number_format($r['next_service_km'],0,',','.') . ' km.'); }
+        catch (\Throwable $e) { flash($e->getMessage(),'err'); }
+        redirect('/frota');
+    }
     public static function teia(): void
     {
         $blocks = ExtrasService::flowBlocks();
@@ -161,9 +177,8 @@ final class SiteController
     }
     public static function historico(string $token): void
     {
-        $orders = Db::pdo()->query('SELECT o.*,v.brand,v.model,v.plate FROM orders o JOIN vehicles v ON v.id=o.vehicle_id')->fetchAll();
-        $order = null;
-        foreach ($orders as $o) if (hash_equals(ExtrasService::historyToken($o['code']), $token)) { $order = $o; break; }
+        if (!rate_limit('historico:' . client_ip(), 60, 3600)) { http_response_code(429); self::render('Muitas consultas','<section><div class="wrap"><h2>Espera um pouco</h2></div></section>'); return; }
+        $order = ExtrasService::orderByHistoryToken($token);
         if (!$order) { http_response_code(404); self::render('Histórico não encontrado','<section><div class="wrap"><h2>QR inválido</h2></div></section>'); return; }
         $events = GarageService::eventsFor((int)$order['id']);
         $warranty = ExtrasService::warrantyFor((int)$order['id']);

@@ -1,6 +1,6 @@
-<?php $tabs=['/painel'=>'Dashboard','/painel/ordens'=>'Ordens','/painel/agenda'=>'Agenda','/painel/veiculos'=>'Veículos','/painel/mecanicos'=>'Mecânicos','/painel/estoque'=>'Estoque','/painel/caixa'=>'Caixa','/painel/mensagens'=>'Mensagens','/painel/inteligencia'=>'Inteligência']; $cur='/painel/inteligencia'; ?>
-<section><div class="wrap"><nav class="admin-nav"><?php foreach($tabs as $href=>$label): ?><a class="<?= $cur===$href?'on':'' ?>" href="<?= $href ?>"><?= $label ?></a><?php endforeach; ?></nav></div></section>
+<?php $tabs=['/painel'=>'Dashboard','/painel/ordens'=>'Ordens','/painel/agenda'=>'Agenda','/painel/veiculos'=>'Veículos','/painel/mecanicos'=>'Mecânicos','/painel/estoque'=>'Estoque','/painel/caixa'=>'Caixa','/painel/mensagens'=>'Mensagens','/painel/mercado'=>'Mercado','/painel/inteligencia'=>'Inteligência']; $cur=parse_url($_SERVER['REQUEST_URI']??'/painel',PHP_URL_PATH); ?>
 <section><div class="wrap">
+<nav class="admin-nav" aria-label="Painel da oficina"><?php foreach($tabs as $u=>$l): ?><a class="<?= $cur===$u?'on':'' ?>" href="<?= $u ?>"<?= $cur===$u?' aria-current="page"':'' ?>><?= $l ?></a><?php endforeach; ?></nav>
 <p class="eyebrow">Painel · inteligência da oficina</p>
 <h2 style="font-size:clamp(36px,6vw,60px)">Ranking, previsão e estoque preditivo</h2>
 
@@ -14,7 +14,7 @@
 
 <h3 style="margin-top:34px">📈 Previsão de movimento (7 dias)</h3>
 <div class="forecast">
-<?php $max = max(1, ...array_map(fn($d)=>max($d['expected'],$d['booked']), $forecast)); ?>
+<?php $max = $forecast ? max(1, ...array_map(fn($d)=>max($d['expected'],$d['booked']), $forecast)) : 1; ?>
 <?php foreach ($forecast as $d): ?>
 <div class="fc-day"><span><?= e($d['label']) ?></span>
 <div class="fc-bar"><i style="width:<?= (int)round($d['expected']/$max*100) ?>%"></i></div>

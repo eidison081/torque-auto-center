@@ -43,7 +43,7 @@ final class MarketService
         if (mb_strlen($name) < 3 || strlen($phone) < 10 || $brand === '' || $model === '')
             throw new \RuntimeException('Preenche nome, telefone válido, marca e modelo.');
         $est = self::estimateVehicle($in);
-        $asking = isset($in['asking']) && $in['asking'] !== '' ? (int)round(((float)str_replace(',','.',(string)$in['asking'])) * 100) : null;
+        $asking = isset($in['asking']) && $in['asking'] !== '' ? parse_brl((string)$in['asking']) : null;
         if ($asking !== null && ($asking <= 0 || $asking > 200000000)) throw new \RuntimeException('Valor pedido inválido.');
         $code = 'COMPRA-' . strtoupper(bin2hex(random_bytes(3)));
         Db::pdo()->prepare('INSERT INTO vehicle_offers(code,name,phone,zone,brand,model,year,km,condition,asking_cents,estimate_min_cents,estimate_max_cents,notes) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)')
@@ -120,8 +120,13 @@ final class MarketService
                 $pdo->prepare('UPDATE parts SET stock=stock+? WHERE id=?')->execute([(int)$row['qty'],(int)$row['part_id']]);
                 $pdo->prepare('INSERT INTO stock_moves(part_id,qty,reason) VALUES(?,?,?)')->execute([(int)$row['part_id'],(int)$row['qty'],'Cancelamento reserva ' . $row['code']]);
             }
-            if ($kind === 'request' && $row['status'] === 'cancelada' && $status !== 'cancelada')
-                throw new \RuntimeException('Reserva cancelada não reativa — faz uma nova.');
+            $allowed = [
+                'offer' => ['nova'=>['avaliando','recusado'],'avaliando'=>['proposta','recusado'],'proposta'=>['comprado','recusado'],'comprado'=>[],'recusado'=>[]],
+                'tradein' => ['nova'=>['aprovada','recusada'],'aprovada'=>['recebida','recusada'],'recebida'=>[],'recusada'=>[]],
+                'request' => ['reservada'=>['retirada','cancelada'],'retirada'=>[],'cancelada'=>[]],
+            ];
+            if ($row['status'] !== $status && !in_array($status, $allowed[$kind][$row['status']] ?? [], true))
+                throw new \RuntimeException("Transição inválida: {$row['status']} → $status.");
             $pdo->prepare("UPDATE $table SET status=? WHERE id=?")->execute([$status,$id]);
             $pdo->exec('COMMIT');
         } catch (\Throwable $e) { $pdo->exec('ROLLBACK'); throw $e; }

@@ -91,23 +91,62 @@ final class Db
         if ($pdo->query("SELECT value FROM meta WHERE key='extras_version'")->fetchColumn() !== '3') {
             $pdo->exec('BEGIN IMMEDIATE');
             try {
-                if ($pdo->query("SELECT value FROM meta WHERE key='market_version'")->fetchColumn() !== '4') {
-            $pdo->exec('BEGIN IMMEDIATE');
-            try {
-                if ($pdo->query("SELECT value FROM meta WHERE key='market_version'")->fetchColumn() !== '4') {
-                    self::seedMarket($pdo);
-                    $pdo->exec("INSERT INTO meta(key,value) VALUES('market_version','4') ON CONFLICT(key) DO UPDATE SET value='4'");
-                }
-                $pdo->exec('COMMIT');
-            } catch (\Throwable $e) { $pdo->exec('ROLLBACK'); throw $e; }
-        }
-        if ($pdo->query("SELECT value FROM meta WHERE key='extras_version'")->fetchColumn() !== '3') {
+                if ($pdo->query("SELECT value FROM meta WHERE key='extras_version'")->fetchColumn() !== '3') {
                     self::seedExtras($pdo);
                     $pdo->exec("INSERT INTO meta(key,value) VALUES('extras_version','3') ON CONFLICT(key) DO UPDATE SET value='3'");
                 }
                 $pdo->exec('COMMIT');
             } catch (\Throwable $e) { $pdo->exec('ROLLBACK'); throw $e; }
         }
+        self::migrateAudit($pdo);
+    }
+
+    /** Migração v5 (auditoria): idempotente, transacional, preserva registros. */
+    private static function migrateAudit(PDO $pdo): void
+    {
+        if ($pdo->query("SELECT value FROM meta WHERE key='audit_version'")->fetchColumn() === '5') return;
+        $pdo->exec('BEGIN IMMEDIATE');
+        try {
+            if ($pdo->query("SELECT value FROM meta WHERE key='audit_version'")->fetchColumn() === '5') { $pdo->exec('COMMIT'); return; }
+            $add = function (string $table, string $col, string $def) use ($pdo): void {
+                $cols = array_column($pdo->query("PRAGMA table_info($table)")->fetchAll(), 'name');
+                if (!in_array($col, $cols, true)) $pdo->exec("ALTER TABLE $table ADD COLUMN $col $def");
+            };
+            $add('orders','history_token_hash','TEXT');
+            $add('orders','history_token_enc','TEXT');
+            $add('orders','history_revoked','INTEGER NOT NULL DEFAULT 0');
+            $add('orders','delivered_at','TEXT');
+            $add('orders','discount_cents','INTEGER NOT NULL DEFAULT 0');
+            $add('orders','credit_cents','INTEGER NOT NULL DEFAULT 0');
+            $add('orders','benefits_applied','INTEGER NOT NULL DEFAULT 0');
+            $add('payments','idempotency_key','TEXT');
+            $add('signatures','budget_cents','INTEGER');
+            $add('signatures','ip_hash','TEXT');
+            $add('referrals','status',"TEXT NOT NULL DEFAULT 'pendente'");
+            $add('referrals','applied_order_id','INTEGER');
+            $add('referrals','used_at','TEXT');
+            $add('km_reminders','status',"TEXT NOT NULL DEFAULT 'ativo'");
+            $add('warranties','starts_at','TEXT');
+            $add('fleet_vehicles','last_service_km','INTEGER');
+            $add('fleet_vehicles','last_service_date','TEXT');
+            $add('appointments','converted_order_id','INTEGER');
+            $pdo->exec("CREATE TABLE IF NOT EXISTS admin_users(id INTEGER PRIMARY KEY AUTOINCREMENT,username TEXT NOT NULL UNIQUE,password_hash TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
+            $pdo->exec("CREATE TABLE IF NOT EXISTS refunds(id INTEGER PRIMARY KEY AUTOINCREMENT,order_id INTEGER NOT NULL REFERENCES orders(id),amount_cents INTEGER NOT NULL CHECK(amount_cents>0),method TEXT NOT NULL,paid_at TEXT NOT NULL,note TEXT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
+            $pdo->exec("CREATE TABLE IF NOT EXISTS club_redemptions(id INTEGER PRIMARY KEY AUTOINCREMENT,customer_id INTEGER NOT NULL REFERENCES customers(id),order_id INTEGER REFERENCES orders(id),points INTEGER NOT NULL,credit_cents INTEGER NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
+            $pdo->exec("CREATE TABLE IF NOT EXISTS benefit_ledger(id INTEGER PRIMARY KEY AUTOINCREMENT,order_id INTEGER REFERENCES orders(id),customer_id INTEGER,kind TEXT NOT NULL,amount_cents INTEGER NOT NULL,detail TEXT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
+            $pdo->exec("CREATE UNIQUE INDEX IF NOT EXISTS uq_orders_appointment ON orders(appointment_id) WHERE appointment_id IS NOT NULL");
+            $pdo->exec("CREATE UNIQUE INDEX IF NOT EXISTS uq_payments_idem ON payments(idempotency_key) WHERE idempotency_key IS NOT NULL");
+            $pdo->exec("CREATE INDEX IF NOT EXISTS idx_orders_customer ON orders(customer_id,stage)");
+            $pdo->exec("CREATE INDEX IF NOT EXISTS idx_appointments_customer ON appointments(customer_id,date)");
+            $pdo->exec("CREATE INDEX IF NOT EXISTS idx_refunds_order ON refunds(order_id)");
+            $pdo->exec("CREATE INDEX IF NOT EXISTS idx_km_next ON km_reminders(next_km,status)");
+            // foto genérica não é evidência individual
+            $pdo->exec("UPDATE checklist_items SET photo=NULL WHERE photo IN('/assets/img/carro.webp','/assets/img/moto.webp','/assets/img/equipe.webp')");
+            // garantia só após entrega: marca início nas já entregues
+            $pdo->exec("UPDATE warranties SET starts_at=COALESCE(starts_at,(SELECT updated_at FROM orders WHERE orders.id=warranties.order_id)) WHERE order_id IN (SELECT id FROM orders WHERE stage='entregue')");
+            $pdo->exec("INSERT INTO meta(key,value) VALUES('audit_version','5') ON CONFLICT(key) DO UPDATE SET value='5'");
+            $pdo->exec('COMMIT');
+        } catch (\Throwable $e) { $pdo->exec('ROLLBACK'); throw $e; }
     }
 
     private static function seedMarket(PDO $pdo): void
@@ -183,12 +222,11 @@ final class Db
         $war = $pdo->prepare('INSERT OR IGNORE INTO warranties(order_id,code,months,coverage,valid_until) VALUES(?,?,?,?,?)');
         foreach ($orders as $o) {
             if ((int)$pdo->query('SELECT COUNT(*) FROM checklist_items WHERE order_id='.(int)$o['id'])->fetchColumn() === 0) {
-                $photo = $o['zone']==='moto' ? '/assets/img/moto.webp' : '/assets/img/carro.webp';
                 $doneUpTo = ['recebido'=>8,'diagnostico'=>20,'aguardando_peca'=>26,'em_servico'=>38,'pronto'=>50,'entregue'=>50,'cancelado'=>5][$o['stage']] ?? 10;
                 $n = 0;
-                foreach ($cats as $cat=>$items) foreach ($items as $item) { $n++; $chk->execute([$o['id'],$cat,$item,$n<=$doneUpTo?'ok':'pendente',$photo]); }
+                foreach ($cats as $cat=>$items) foreach ($items as $item) { $n++; $chk->execute([$o['id'],$cat,$item,$n<=$doneUpTo?'ok':'pendente',null]); }
             }
-            $war->execute([$o['id'],'GAR-'.strtoupper(substr(hash('sha256',$o['code']),0,8)),6,'Peças e mão de obra do serviço executado (demonstração fictícia).',
+            if ($o['stage'] === 'entregue') $war->execute([$o['id'],'GAR-'.strtoupper(substr(hash('sha256',$o['code']),0,8)),6,'Peças e mão de obra do serviço executado (demonstração fictícia).',
                 (new \DateTimeImmutable('today'))->modify('+6 months')->format('Y-m-d')]);
         }
         if ((int)$pdo->query('SELECT COUNT(*) FROM reviews')->fetchColumn() === 0) {

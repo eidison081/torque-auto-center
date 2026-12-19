@@ -1,167 +1,166 @@
 # Torque Auto Center
 
-Sistema completo de oficina para **carro e moto** — demonstração fictícia para avaliação técnica.
-PHP 8.2+ (MVC próprio, sem framework), PDO + SQLite, pt-BR, mobile-first.
+Sistema PHP 8.2+ (MVC próprio, PDO, SQLite) de oficina para carro e moto.
+Demonstração fictícia para avaliação técnica: dados, pessoas, endereço, CNPJ,
+redes e WhatsApp são demonstrativos e estão sinalizados na interface.
 
-Identidade: grafite quase preto, ferro e laranja de brasa. **CAR ZONE** e **MOTO ZONE**
-separadas, com equipe, elevador e serviços próprios para cada máquina.
+Site publicado: https://torque-auto-center.ct.ws/
+Repositório: https://github.com/eidison081/torque-auto-center
 
-## Como rodar
+## O que o sistema faz
+
+- **Agendamento real**: serviço por zona, mecânico compatível validado no
+  servidor, duração sempre do banco, expediente/almoço/domingo fechado,
+  sem sobreposição, criação atômica (`BEGIN IMMEDIATE`). O mecânico do
+  horário escolhido é o registrado (`mechanic_id`).
+- **Agendamento → ordem**: cliente consulta pelo código `AG-…` + telefone;
+  a oficina recebe o veículo no painel e converte em ordem de serviço uma
+  única vez (transação + índice único). Agendamento não recebido não
+  aparece na garagem viva.
+- **Garagem viva**: elevadores com etapa, mecânico, progresso e fila com
+  espera estimada por mecânico.
+- **Área do cliente**: código da ordem ou do agendamento + telefone, demo
+  em um clique (`TORQUE-DEMO2026`), eventos com foto, orçamento e itens,
+  sinal/saldo, aprovação, aceite eletrônico com assinatura validada
+  (PNG real, dimensões e tinta; sem alegar certificação digital),
+  benefícios aplicados (indicação 15%, crédito do clube, desconto fora
+  de pico), checklist de 50 itens por zona, garantia emitida na entrega,
+  avaliação após entrega, lembrete por km, PDF paginado e `.ics` com a
+  data/horário verdadeiros do agendamento.
+- **Histórico por QR**: token aleatório de 128 bits, só o hash é legível
+  no banco (texto puro cifrado com AES-256-GCM e chave do ambiente),
+  revogável e renovável, QR gerado localmente em PHP puro
+  (`src/Services/QrCode.php`, byte mode, ECC M, versões 1–6), sem serviço
+  externo e sem revelar telefone/placa completa.
+- **Simulador de revisão** por km/idade/uso/sintomas, com peça conferida
+  no estoque, tempo, faixa estimada e horário real.
+- **Diagnóstico por sintomas** respeitando a zona (moto não cai em serviço
+  de carro e vice-versa) e **quiz do barulho** com respostas obrigatórias.
+- **Clube Torque**: pontos por real pago, resgate real de crédito com
+  ledger auditável, indicação anti-autoindicação/anti-reuso com desconto
+  efetivamente aplicado ao orçamento.
+- **Preço dinâmico** transparente, nunca acima da tabela, aplicável ao
+  orçamento pelos benefícios.
+- **Frota**: atualização de km, registro de manutenção e recálculo da
+  próxima revisão, alertas vencendo/vencido.
+- **Mercado**: compramos seu veículo, peças de injeção e carburado com
+  reserva/baixa atômica, troca da peça velha com desconto, transições de
+  status validadas (sem devolução dupla de estoque).
+- **Painel**: dashboard, ordens (etapas com transições válidas, orçamento
+  + itens, pagamento idempotente, estorno), agenda com conversão,
+  veículos, mecânicos, estoque com histórico, caixa (contratado, recebido
+  líquido, pendente, despesas, estornos e estorno devido de canceladas),
+  mensagens, inteligência (ranking, previsão, mapa de calor, fila,
+  estoque preditivo, alertas de km) e mercado.
+- **Assistente demonstrativo local** alimentado pela Teia de fluxo
+  (`flow_blocks`): editar o bloco muda a resposta; variáveis
+  `{nome}`/`{servico}` só com dados reais da sessão do cliente.
+- Vídeos IA ilustrativos sinalizados, lazy loading, posters WebP.
+
+## Dinheiro
+
+Tudo em centavos inteiros. Entrada brasileira centralizada em
+`parse_brl()`: `1500`, `1500,00`, `1.500,00`, `1.500,50` e `1,50`
+funcionam; negativo, ambíguo e fora do limite são recusados. Pagamento
+acima do saldo, em ordem cancelada ou sem orçamento é recusado; estorno
+não passa do recebido líquido; orçamento não desce abaixo do pago líquido
+e os itens discriminados somam o orçamento.
+
+## Modo demonstração × produção
+
+- **Demonstração** (padrão desta entrega): `TORQUE_DEMO_MODE=1` — painel
+  aberto para o professor, banner visível, banco só com dados fictícios.
+- **Produção**: defina no ambiente do servidor:
+
+  ```bash
+  TORQUE_DEMO_MODE=0
+  TORQUE_ADMIN_USER=admin
+  TORQUE_ADMIN_PASSWORD_HASH=<saída de password_hash('sua-senha', PASSWORD_DEFAULT)>
+  TORQUE_APP_KEY=<chave longa e aleatória>
+  TORQUE_BASE_URL=https://seu-dominio
+  ```
+
+  Todas as rotas `/painel/*` (GET e POST) passam a exigir login em
+  `/painel/login`, com `password_verify`, regeneração de sessão, rate
+  limit de tentativas e logout. Também é possível cadastrar usuários na
+  tabela `admin_users` (sempre com `password_hash`). Nenhuma senha fica
+  hardcoded.
+
+## Segurança
+
+CSRF em todo POST, verificação de origem host+porta, CSP com nonce para o
+JS inline, cookies `HttpOnly`/`SameSite=Lax`/`Secure` em HTTPS,
+`session.use_strict_mode`, rate limit global por IP e por identificação do
+cliente (trocar o código não contorna), upload de foto validado por
+conteúdo/dimensões/tamanho com nome aleatório e pasta sem execução de PHP,
+`.htaccess` bloqueando `database/`, `src/`, `views/`, `tests/` e arquivos
+internos, mensagens de erro sem detalhes internos.
+
+## Banco e migrações
+
+SQLite via PDO (`database/torque.sqlite`, fora do ZIP de deploy para
+preservar o banco ao vivo). Migrações versionadas e idempotentes em
+`src/Core/Db.php` (`seed_version`, `market_version`, `extras_version` e
+`audit_version=5`), transacionais, preservando registros existentes:
+tokens de histórico, estornos, resgates do clube, ledger de benefícios,
+índice único anti-dupla ordem por agendamento e idempotência de pagamento.
+
+## Rodar local
 
 ```bash
-php -S 127.0.0.1:8097 -t public public/index.php
-# abre http://127.0.0.1:8097
+php -S 127.0.0.1:8099 -t public public/index.php
+# abre http://127.0.0.1:8099/
 ```
 
-O banco SQLite é criado e populado automaticamente na primeira requisição
-(`database/torque.sqlite`, seed versionado em `meta.seed_version`, roda uma única vez).
-Para usar outro banco: `TORQUE_DB=/caminho/banco.sqlite php -S ...`
-
-Na hospedagem compartilhada (Apache): aponte o domínio para a raiz do projeto;
-o `.htaccess` da raiz reescreve `/assets/*` para `public/assets/*` e o restante
-para `public/index.php`, bloqueando `database/`, `src/`, `views/`, `tests/` e `*.sqlite`.
-O JavaScript vai **inline** no layout (lição da Barbearia Dominus: a hospedagem pode
-bloquear `.js` direto com 403); o arquivo-fonte continua em `public/assets/js/app.js`.
-
-## O que tem
-
-- **Site**: home imersiva full-bleed ("Ferro. Fogo. Motor." em tipografia gigante
-  sobre a foto, TORQUE vazado, marquee inclinado, split diagonal interativo
-  CAR ZONE × MOTO ZONE que expande no hover, números grandes com contagem,
-  storytelling 01–04 e equipe full-bleed) — identidade própria, fora do padrão
-  texto+foto dos outros sistemas. 12 serviços (6 de carro, 6 de moto), contato
-  que **persiste** a mensagem.
-  **Sem preço público** — orçamento só dentro da ordem, depois do diagnóstico.
-- **Agendamento** (`/agendar`): zona → serviço → mecânico → data → horários livres
-  reais via `/api/horarios`. Duração sempre do banco (nunca do navegador),
-  mecânico precisa ser compatível com a especialidade, respeita expediente,
-  almoço, dias de trabalho (seg–sáb) e sobreposição. Criação atômica
-  (`BEGIN IMMEDIATE` + revalidação dentro da transação).
-- **Área do cliente** (`/acompanhar`): sem senha — código da ordem + telefone,
-  ou demonstração em um clique (`TORQUE-DEMO2026`). Etapa do veículo em linha
-  do tempo (recebido → diagnóstico → aguardando peça → em serviço → pronto →
-  entregue), diagnóstico, itens do orçamento, sinal pago, saldo, aprovação do
-  orçamento, lembrete `.ics` e WhatsApp demonstrativo.
-- **Painel da oficina** (`/painel`, sem senha para o professor): dashboard com
-  KPIs, gráfico de recebidos por mês e próximos agendamentos; ordens de serviço
-  (mudar etapa, orçamento, receber pagamento sem passar do saldo); agenda;
-  veículos/clientes (telefone mascarado); mecânicos e especialidades; estoque
-  de peças com **alerta de estoque baixo** e ajuste com histórico; fluxo de caixa
-  (contratado ≠ recebido ≠ pendente; despesas); mensagens do site.
-- **Assistente demonstrativo** local (regras, não é IA externa nem atendente
-  humano) e WhatsApp demonstrativo com número fictício, rotulados como tal.
-
-## Segurança da demonstração
-
-Demo aberta é intencional: painel e área do cliente sem senha para avaliação.
-Mesmo assim: CSRF em todo POST, verificação de origem com host+porta,
-headers de segurança (CSP, nosniff, frame), escape de saída (XSS), telefones
-mascarados no painel, rate limit persistente no contato e nas tentativas da
-área do cliente (identificadores em hash), honeypot anti-spam, pagamento nunca
-acima do saldo, estoque nunca negativo. Todos os dados são fictícios.
+Requisitos: PHP 8.2+ com `pdo_sqlite`, `json`, `fileinfo`, `mbstring`,
+`openssl`, `zlib`. Sem GD/Imagick: assinatura e QR são validados/gerados
+em PHP puro.
 
 ## Testes
 
 ```bash
-php tests/run.php
+php tests/run.php   # banco temporário, não toca nos dados demonstrativos
 ```
 
-21 testes de comportamento em banco temporário: zonas/serviços, mecânico
-incompatível, duração adulterada pelo POST ignorada, sobreposição, almoço,
-domingo/data inválida/passada, slots só de mecânicos compatíveis, saldo
-(orçamento − sinal), pagamento acima do saldo, caixa coerente, contato
-persistido, seed idempotente e **concorrência real** (2 processos disputando a
-mesma vaga — só um vence).
+115 testes de comportamento: agendamento/concorrência/conversão, moeda,
+financeiro/estorno/idempotência, benefícios, QR (token, rotação,
+revogação, SVG local), assinatura (válida/vazia/corrompida), diagnóstico
+por zona, quiz, clube, frota, checklist, estoque/transições, mercado e
+migrações.
 
 ## Estrutura
 
 ```
-config.php            configurações da demo
-public/index.php      roteador + segurança (origem/CSRF/headers)
-public/assets/        CSS, JS (fonte; servido inline) e imagens otimizadas
-src/Core/             Db (schema+seed versionado) e helpers
-src/Services/         BookingService (agenda) e FinanceService (caixa)
-src/Controllers/      Site, Client (área do cliente) e Admin (painel)
-views/                site/, client/, admin/ e layout.php
-tests/run.php         testes de comportamento
-database/             SQLite criado na primeira execução (não versionado)
+config.php            configuração e modos demo/produção (ambiente)
+public/index.php      rotas, sessão, CSP, rate limit, guarda do painel
+public/assets/        CSS, JS (inline com nonce), imagens, vídeos
+src/Core/             Db (migrações/seeds) e Helpers (moeda, CSRF, rate limit)
+src/Controllers/      Site, Client, Admin
+src/Services/         Booking, Finance, Garage, Revision, Extras, Market, QrCode
+views/                site, client, admin, layout
+tests/run.php         suíte automatizada
 ```
 
-## Home CINEMA (18/12/2026, nível superior)
-Preloader "girando a chave", hero cinematográfico com parallax em camadas
-(mouse + scroll), faíscas em canvas, grão de filme, tipografia experimental
-com máscara por linha, conta-giros RPM interativo (segurar acelera até a
-faixa vermelha, com barras de "som visual", tremida do título e burst de
-faíscas), cursor em anel + hover magnético (só mouse), split diagonal
-CAR × MOTO com selo giratório, serviços em scroll horizontal arrastável
-(12 cards do banco, setas + barra de progresso, link direto pro agendamento
-do serviço), equipe em pôster numerado e CTA gigante. Tudo respeita
-`prefers-reduced-motion`; sem JS a home continua legível e o preloader
-some sozinho por CSS. Regras/painel/cliente/agendamento intactos —
-`php tests/run.php` 21/21.
+## Limitações conhecidas
 
+- Lembrete por km gera alerta no painel; não há envio externo (WhatsApp/
+  e-mail) sem credenciais configuradas — a interface não afirma envio.
+- Sons do quiz são sintetizados no navegador, não gravações reais.
+- Faixas do simulador e de "compramos seu veículo" são estimativas
+  demonstrativas; orçamento fechado nasce do diagnóstico aprovado.
+- Fotos dos elevadores são da oficina por zona; a foto real de cada
+  veículo entra pelo upload do mecânico na ordem/checklist.
+- Assistente é determinístico e local, não IA externa nem atendente humano.
 
-## Garagem viva + Simulador de revisão (sistema que faz — 18/12)
+## Roteiro rápido para o professor
 
-A Torque deixou de ser vitrine: o núcleo agora é operação.
-
-- **`/simulador`** — km, idade, uso (cidade/estrada/pesado) e sintomas viram plano
-  item a item (agora × próxima), com o porquê de cada item, peça conferida no
-  estoque real (`em estoque`/`encomendar`), tempo de bancada somado, faixa
-  estimada demonstrativa, saúde estimada e horários livres reais da agenda.
-  A simulação persiste com código `SIM-XXXXXX` e vai anexada ao agendamento.
-- **`/garagem`** — quadro ao vivo dos elevadores (ordens abertas do banco):
-  etapa, mecânico, progresso e contagem por etapa, placa mascarada, polling
-  de 15s em `/api/garagem` sem recarregar.
-- **Área do cliente ao vivo** — feed "Da bancada pra ti" com foto do mecânico,
-  polling em `/api/acompanhar/status`; aprovação do orçamento gera evento.
-- **Painel** — mecânico publica atualização com foto (upload validado JPG/PNG/
-  WebP até 4 MB ou foto demo) em Ordens; mudar etapa também gera evento.
-- Tabelas novas: `order_events`, `simulations` (seed v2 idempotente).
-- Testes: `php tests/run.php` — 40/40 (simulador, estoque, sintoma, uso pesado,
-  garagem sem vazar placa/telefone, eventos).
-
-## Takes da oficina (vídeo)
-Seção de takes curtos em vídeo IA real (10s, loop, 960×540, sem áudio, ~0,5–1 MB cada) na home (6), garagem (4) e simulador (3): oficina por inteiro com a galera trabalhando, moto consertando, moto pronta/entrega, carro desmontado, diagnóstico e teste, e pintura na cabine. Poster WebP primeiro, vídeo só carrega ao entrar na tela (`preload="none"` + `data-src` + IntersectionObserver), pausa fora da tela, toque alterna play/pause, e com `prefers-reduced-motion`/economia de dados só toca no toque. Arquivos em `public/assets/video/*.mp4` e posters em `public/assets/img/posters/`. Imagens ilustrativas geradas por IA, sinalizado na tela.
-
-
-## Tudo, sem modo TV (18/12/2026)
-
-- `/diagnostico` — diagnóstico guiado por sintomas (causas ranqueadas, urgência,
-  serviço certo, persiste com código DIA-XXXXXX) + **quiz “que barulho é esse”**
-  com sons sintetizados no navegador (WebAudio).
-- `/antes-depois` — comparador arrastável antes/depois (imagens IA ilustrativas).
-- `/clube` — Clube Torque (1 pt/R$1, crédito teto R$45 só do banco), indicação
-  com anti-reuso/anti-autoindicação e **preço dinâmico transparente** (desconto
-  fora de pico, nunca acima da tabela).
-- `/frota` — manutenção de frota de empresas com alerta por km/data.
-- `/teia` — teia de fluxo editável e arrastável; o assistente obedece, persiste.
-- Área do cliente: **QR do histórico** (`/historico/{token}`, placa mascarada),
-  **garantia digital**, **checklist de 50 itens com foto**, **assinatura digital**
-  de aprovação (canvas), avaliação do mecânico, lembrete por km, fila de
-  elevadores com espera estimada e **histórico em PDF** gerado sem biblioteca.
-- `/painel/inteligencia` — ranking de mecânicos, previsão de movimento (7 dias),
-  mapa de calor da agenda, fila de elevadores e estoque preditivo (cobertura em
-  dias + sugestão de compra).
-- Sem modo TV, como pedido. Testes: `php tests/run.php` — 65/65.
-
-## Mercado Torque (18/12/2026)
-
-- `/compramos-seu-veiculo` — **compramos seu veículo** (carro e moto): ano, km e
-  estado geram faixa estimada demonstrativa na hora; a oferta persiste com código
-  `COMPRA-XXXXXX` e aparece em `/painel/mercado` para avaliação/proposta.
-- `/pecas` — balcão de **peças de injeção e carburado** (carro/moto), filtro por
-  sistema/zona/busca, estoque real e **reserva com baixa atômica no estoque**
-  (cancelar no painel devolve). Preços demonstrativos.
-- **Deixe a peça velha e ganhe desconto na nova** (troca da base, em `/pecas#troca`):
-  reutilizável −25%, recuperável −18%, sucata −8%, crédito até R$ 450, código
-  `TROCA-XXXXXX`, conferência na bancada antes de fechar.
-- `/onde-estamos` — mapa ilustrativo, endereço demonstrativo (Av. das Oficinas,
-  1000, Cabo de Santo Agostinho/PE), horários e **redes sociais** demonstrativas
-  (@torqueautocenter.demo).
-- Rodapé: endereço, redes sociais e **CNPJ fictício 00.000.000/0001-00**
-  (demonstrativo, sem validade fiscal).
-- `/painel/mercado` — ofertas de compra, reservas e trocas com status editável
-  (telefones mascarados). Tabelas: `vehicle_offers`, `part_requests`,
-  `part_tradeins`; catálogo seed `market_version=4` idempotente.
-- Testes: `php tests/run.php` — 75/75.
+1. Home → conta-giros e vídeos da oficina.
+2. `/simulador`: moto, 28.400 km, uso pesado → plano com estoque e horário.
+3. `/agendar`: escolhe horário (mecânico aparece) e guarda o código `AG-…`.
+4. `/acompanhar`: entra com o código do agendamento; depois demo em um
+   clique para ver ordem, QR, checklist, benefícios e assinatura.
+5. `/painel/agenda`: recebe o veículo (converte em ordem).
+6. `/painel/ordens`: orçamento com itens, pagamento, estorno, checklist
+   com foto, etapas até entregar (garantia nasce aí).
+7. `/teia`: edita a mensagem do Clube e testa o assistente.
+8. `/diagnostico`, `/clube`, `/frota`, `/pecas`, `/compramos-seu-veiculo`.

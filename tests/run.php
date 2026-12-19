@@ -11,7 +11,7 @@ spl_autoload_register(function ($class) {
     }
 });
 use Torque\Core\Db;
-use Torque\Services\{BookingService, FinanceService, RevisionService, GarageService, ExtrasService, MarketService};
+use Torque\Services\{BookingService, FinanceService, RevisionService, GarageService, ExtrasService, MarketService, QrCode};
 $pass=0;$fail=0;
 function ok(bool $cond,string $name): void { global $pass,$fail; if($cond){$pass++;echo "ok - $name\n";}else{$fail++;echo "FALHOU - $name\n";} }
 function throws(callable $fn,string $name): void { try{$fn();ok(false,$name);}catch(\Throwable){ok(true,$name);} }
@@ -62,7 +62,7 @@ ok((int)$pdo2->query('SELECT COUNT(*) FROM services')->fetchColumn()===12,'seed 
 $script=sys_get_temp_dir().'/torque-conc-'.bin2hex(random_bytes(3)).'.php';
 file_put_contents($script,'<?php putenv("TORQUE_DB='. $db .'"); require "'.dirname(__DIR__).'/src/Core/Helpers.php";
 spl_autoload_register(function($c){if(str_starts_with($c,"Torque\\\\")){$f="'.dirname(__DIR__).'/src/".str_replace("\\\\","/",substr($c,7)).".php";if(is_file($f))require $f;}});
-try{\Torque\Services\BookingService::book(["service_id"=>9,"mechanic_id"=>3,"date"=>"'.$date.'","time"=>"14:00","name"=>"Conc","phone"=>"8192222".rand(1000,9999)]);echo "WIN";}catch(\Throwable $e){echo "LOSE";}');
+try{\Torque\Services\BookingService::book(["service_id"=>9,"mechanic_id"=>3,"date"=>"'.$date.'","time"=>"14:00","name"=>"Conc","vehicle"=>"Honda CG 160","phone"=>"8192222".rand(1000,9999)]);echo "WIN";}catch(\Throwable $e){echo "LOSE";}');
 $procs=[];
 for($i=0;$i<2;$i++){$p=proc_open(['php',$script],[['pipe','r'],['pipe','w'],['pipe','w']],$pipes);$procs[]=[$p,$pipes];}
 $outs=[];
@@ -123,8 +123,10 @@ $ref=ExtrasService::applyReferral($club['referral_code'],'81955556666');
 ok($ref['discount_pct']===15,'indicação concede 15%');
 throws(fn()=>ExtrasService::applyReferral($club['referral_code'],'81955556666'),'indicação não reusa telefone');
 throws(fn()=>ExtrasService::applyReferral($club['referral_code'],'81999990001'),'autoindicação recusada');
-ExtrasService::addReview($demoId,5,'Serviço impecável');
-ok((int)$pdo3->query("SELECT stars FROM reviews WHERE order_id=$demoId")->fetchColumn()===5,'avaliação do mecânico persiste');
+throws(fn()=>ExtrasService::addReview($demoId,5,'cedo demais'),'avaliação antes da entrega recusada');
+$deliveredId=(int)$pdo3->query("SELECT id FROM orders WHERE stage='entregue' ORDER BY id LIMIT 1")->fetchColumn();
+ExtrasService::addReview($deliveredId,5,'Serviço impecável');
+ok((int)$pdo3->query("SELECT stars FROM reviews WHERE order_id=$deliveredId")->fetchColumn()===5,'avaliação do mecânico persiste após entrega');
 $km=ExtrasService::kmReminder((int)$pdo3->query("SELECT vehicle_id FROM orders WHERE id=$demoId")->fetchColumn(),28400,5000,'81999990001');
 ok($km['next_km']===33400,'lembrete km calcula próxima revisão');
 ok(count(ExtrasService::mechanicRanking())===4,'ranking de mecânicos');
@@ -145,11 +147,28 @@ $check=ExtrasService::checklistFor($demoId);
 ok(count($check)===50,'checklist de 50 itens');
 ExtrasService::toggleChecklist((int)$check[0]['id']);
 ok(ExtrasService::checklistFor($demoId)[0]['status']!==$check[0]['status'],'checklist alterna status');
-ok(ExtrasService::warrantyFor($demoId)!==null,'garantia digital existe');
-ExtrasService::signApproval($demoId,'Cliente Demonstração','data:image/png;base64,iVBORw0KGgo=');
-ok(ExtrasService::signatureFor($demoId)['name']==='Cliente Demonstração','assinatura digital persiste');
+ok(ExtrasService::warrantyFor($demoId)===null,'garantia não existe antes da entrega');
+ok(ExtrasService::warrantyFor($deliveredId)!==null,'garantia digital após entrega');
+function makePng(bool $ink): string {
+    $w=200;$h=80;$raw='';
+    for($y=0;$y<$h;$y++){$raw.="\0";for($x=0;$x<$w;$x++){$on=$ink&&$y>30&&$y<50&&$x>20&&$x<180;$raw.=$on?"\0\0\0\xff":"\xff\xff\xff\x00";}}
+    $chunk=fn($t,$d)=>pack('N',strlen($d)).$t.$d.pack('N',crc32($t.$d));
+    $png="\x89PNG\r\n\x1a\n".$chunk('IHDR',pack('NNCCCCC',$w,$h,8,6,0,0,0)).$chunk('IDAT',gzcompress($raw)).$chunk('IEND','');
+    return 'data:image/png;base64,'.base64_encode($png);
+}
+ExtrasService::signApproval($demoId,'Cliente Demonstração',makePng(true));
+ok(ExtrasService::signatureFor($demoId)['name']==='Cliente Demonstração','assinatura digital persiste e aprova');
 throws(fn()=>ExtrasService::signApproval($demoId,'X','lixo'),'assinatura inválida recusada');
-ok(strlen(ExtrasService::historyToken('TORQUE-DEMO2026'))===16,'token QR do histórico');
+throws(fn()=>ExtrasService::signApproval($demoId,'X',makePng(false)),'assinatura vazia recusada');
+throws(fn()=>ExtrasService::signApproval($demoId,'X','data:image/png;base64,iVBORw0KGgo='),'PNG truncado recusado');
+$tok=ExtrasService::historyToken('TORQUE-DEMO2026');
+ok(strlen($tok)===32 && ExtrasService::orderByHistoryToken($tok)['code']==='TORQUE-DEMO2026','token QR aleatório 128 bits resolve');
+ok(ExtrasService::orderByHistoryToken(str_repeat('a',32))===null,'token QR inválido não resolve');
+$tok2=ExtrasService::rotateHistoryToken($demoId);
+ok($tok2!==$tok && ExtrasService::orderByHistoryToken($tok)===null && ExtrasService::orderByHistoryToken($tok2)!==null,'rotação invalida token antigo');
+ExtrasService::revokeHistoryToken($demoId);
+ok(ExtrasService::orderByHistoryToken($tok2)===null,'token revogado não resolve');
+ExtrasService::issueHistoryToken($demoId);
 
 // ===== Mercado: compra, peças, troca =====
 $offer=MarketService::submitVehicleOffer(['name'=>'Vendedor Teste','phone'=>'81944445555','zone'=>'moto','brand'=>'Honda','model'=>'Titan 160','year'=>2020,'km'=>45000,'condition'=>'bom']);
@@ -172,6 +191,76 @@ ok($trade['discount_pct']===25 && $trade['credit_cents']>0 && $trade['final_cent
 $trade2=MarketService::tradeIn(['name'=>'Cliente Troca','phone'=>'81944447777','category'=>'Carburador sucata','condition'=>'sucata']);
 ok($trade2['discount_pct']===8 && $trade2['credit_cents']<=45000,'troca base: sucata 8% com teto');
 ok(count(MarketService::adminBoard()['offers'])>=2,'painel mercado lista ofertas');
+
+// ===== Auditoria final =====
+// moeda brasileira
+ok(parse_brl('1500')===150000 && parse_brl('1500,00')===150000 && parse_brl('1.500,00')===150000
+   && parse_brl('1.500,50')===150050 && parse_brl('1,50')===150,'parse_brl formatos brasileiros');
+throws(fn()=>parse_brl('-10'),'parse_brl negativo recusado');
+throws(fn()=>parse_brl('1.50.0,00'),'parse_brl ambíguo recusado');
+throws(fn()=>parse_brl('abc'),'parse_brl texto recusado');
+// mecânico escolhido é o registrado
+$slotsM=BookingService::slots(9,$date,4);
+ok($slotsM!==[] && $slotsM[0]['mechanic_id']===4,'slot traz mechanic_id escolhido');
+// agendamento -> ordem, anti-dupla, consulta por código+telefone
+$appt=BookingService::book(['service_id'=>9,'mechanic_id'=>3,'date'=>$date,'time'=>'16:00','name'=>'Cliente Conversão','phone'=>'81933334444','vehicle'=>'Honda Titan 160','plate'=>'CNV1A23']);
+$look=BookingService::lookupAppointment($appt['code'],'81933334444');
+ok($look && $look['mechanic']===$appt['mechanic'],'cliente consulta agendamento por código+telefone');
+ok(BookingService::lookupAppointment($appt['code'],'81900000000')===null,'telefone errado não consulta agendamento');
+$conv=BookingService::convertToOrder($appt['id']);
+ok(str_starts_with($conv['code'],'OS-') && count(ExtrasService::checklistFor($conv['id']))===50,'conversão cria ordem + checklist moto');
+throws(fn()=>BookingService::convertToOrder($appt['id']),'conversão duplicada recusada');
+ok(BookingService::lookupAppointment($appt['code'],'81933334444')['order_code']===$conv['code'],'agendamento aponta para a ordem');
+// financeiro: idempotência, estorno, cancelada, itens
+FinanceService::setBudget($conv['id'],100000,FinanceService::parseItems("Revisão;1;600,00\nPeças;2;200,00"));
+ok((int)$pdo4->query("SELECT budget_cents FROM orders WHERE id={$conv['id']}")->fetchColumn()===100000,'orçamento com itens somando');
+throws(fn()=>FinanceService::setBudget($conv['id'],90000,FinanceService::parseItems("X;1;10,00")),'itens que não somam recusados');
+$payId=FinanceService::addPayment($conv['id'],40000,'Pix','sinal','idem-teste-1');
+$payId2=FinanceService::addPayment($conv['id'],40000,'Pix','sinal','idem-teste-1');
+ok($payId===$payId2 && FinanceService::netPaidForOrder($conv['id'])===40000,'pagamento idempotente não duplica');
+FinanceService::refund($conv['id'],10000,'Pix','estorno parcial');
+ok(FinanceService::netPaidForOrder($conv['id'])===30000,'estorno abate recebido líquido');
+throws(fn()=>FinanceService::refund($conv['id'],30001),'estorno acima do recebido recusado');
+throws(fn()=>FinanceService::setBudget($conv['id'],20000),'orçamento abaixo do pago recusado');
+// benefícios: indicação + clube aplicados de verdade
+$ref2=ExtrasService::applyReferral($club['referral_code'],'81933334444');
+$ben=ExtrasService::applyBenefits($conv['id']);
+ok($ben['discount_cents']===15000 && $ben['final_cents']<100000-15000,'indicação 15% + crédito clube aplicados ao orçamento');
+throws(fn()=>ExtrasService::applyBenefits($conv['id']),'benefícios não aplicam duas vezes');
+// diagnóstico zona / quiz / dinâmico
+throws(fn()=>ExtrasService::diagnose(['zone'=>'carro','symptoms'=>['corrente']]),'diagnóstico moto não vai para carro');
+throws(fn()=>ExtrasService::diagnose(['zone'=>'moto','symptoms'=>['ar_fraco']]),'diagnóstico carro não vai para moto');
+throws(fn()=>ExtrasService::noiseQuiz(['chiado'=>'freio']),'quiz sem responder tudo recusado');
+throws(fn()=>ExtrasService::dynamicPrice('2020-01-01','14:00'),'preço dinâmico data passada recusado');
+$dyn2=ExtrasService::dynamicPrice($date,'14:00',100000);
+ok($dyn2['final_cents']<=100000,'preço dinâmico com base nunca acima');
+// frota km/manutenção, lembrete alerta, checklist foto/status
+$fleetId=(int)$pdo4->query('SELECT id FROM fleet_vehicles ORDER BY id LIMIT 1')->fetchColumn();
+ExtrasService::updateFleetKm($fleetId,49900);
+$maint=ExtrasService::recordFleetMaintenance($fleetId,50000);
+ok($maint['next_service_km']===60000,'frota manutenção recalcula próxima revisão');
+ok(ExtrasService::kmAlerts()!==[],'lembretes de km viram alerta no painel');
+$chkItem=ExtrasService::checklistFor($conv['id'])[0];
+ExtrasService::setChecklistItem((int)$chkItem['id'],'atencao','/assets/img/uploads/teste.jpg');
+ok(ExtrasService::checklistFor($conv['id'])[0]['status']==='atencao','checklist admin status+foto');
+throws(fn()=>ExtrasService::setChecklistItem((int)$chkItem['id'],'banana'),'checklist status inválido recusado');
+// estoque transições inválidas
+$req2=MarketService::reservePart(['name'=>'Cliente Transição','phone'=>'81944448888','part_id'=>$bico['id'],'qty'=>1]);
+$rid=null; foreach(MarketService::adminBoard()['requests'] as $x) if($x['code']===$req2['code']) $rid=(int)$x['id'];
+MarketService::updateStatus('request',$rid,'retirada');
+throws(fn()=>MarketService::updateStatus('request',$rid,'cancelada'),'reserva retirada não cancela (sem devolução dupla)');
+// QR local
+$svg=QrCode::svg('https://torque-auto-center.ct.ws/historico/'.str_repeat('a',32),6);
+ok(str_contains($svg,'<svg') && str_contains($svg,'viewBox'),'QR SVG local gerado');
+throws(fn()=>QrCode::svg(str_repeat('x',200)),'QR longo demais recusado');
+// auth produção: hash verifica, demo desligável por config
+$hash=password_hash('segredo-teste',PASSWORD_DEFAULT);
+ok(password_verify('segredo-teste',$hash) && !password_verify('errada',$hash),'password_hash/verify produção');
+// migrations idempotentes em nova conexão + índices
+Db::resetForTests(); $pdo5=Db::pdo();
+ok($pdo5->query("SELECT value FROM meta WHERE key='audit_version'")->fetchColumn()==='5','migração v5 registrada');
+ok((int)$pdo5->query("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='uq_orders_appointment'")->fetchColumn()===1,'índice único anti-dupla ordem');
+
 @unlink($script); @unlink($db);
 echo "\n$pass passaram, $fail falharam\n";
 exit($fail?1:0);

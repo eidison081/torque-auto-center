@@ -5,13 +5,13 @@ if(burger&&nav)burger.addEventListener('click',function(){var o=nav.classList.to
 // Agendamento: horários reais da API, descarta resposta antiga
 var form=document.getElementById('booking-form');
 if(form){
- var zone=form.querySelector('[name=zone]'),service=form.querySelector('[name=service_id]'),mech=form.querySelector('[name=mechanic_id]'),
+ var zone=form.querySelector('[name=zone]'),service=form.querySelector('[name=service_id]'),mech=document.getElementById('mechanic'),
  date=form.querySelector('[name=date]'),slots=document.getElementById('slots'),timeInput=form.querySelector('[name=time]'),
- mechInput=form.querySelector('[name=chosen_mechanic_id]'),status=document.getElementById('slot-status'),ctrl=null;
+ mechInput=form.querySelector('input[type=hidden][name=mechanic_id]'),status=document.getElementById('slot-status'),ctrl=null;
  function filterServices(){Array.prototype.forEach.call(service.options,function(o){o.hidden=o.dataset.zone&&o.dataset.zone!==zone.value;});
   if(service.selectedOptions[0]&&service.selectedOptions[0].hidden)service.value='';}
  function load(){
-  timeInput.value='';slots.innerHTML='';
+  timeInput.value='';mechInput.value='';slots.innerHTML='';
   if(!service.value||!date.value){status.textContent='Escolhe serviço e data para ver os horários.';return;}
   if(ctrl)ctrl.abort();ctrl=new AbortController();status.textContent='Buscando horários…';
   var q=new URLSearchParams({service_id:service.value,date:date.value});
@@ -27,14 +27,33 @@ if(form){
  zone.addEventListener('change',function(){filterServices();load();});
  [service,mech,date].forEach(function(el){el.addEventListener('change',load);});
  filterServices();load();
- form.addEventListener('submit',function(e){if(!timeInput.value){e.preventDefault();status.textContent='Escolhe um horário antes de confirmar.';slots.scrollIntoView({behavior:'smooth'});}});
+ form.addEventListener('submit',function(e){if(!timeInput.value||!mechInput.value){e.preventDefault();status.textContent='Escolhe um horário antes de confirmar.';slots.scrollIntoView({behavior:'smooth'});}});
 }
 // Assistente demonstrativo local (não é IA externa nem atendente humano)
+// Mensagens vêm da teia: window.TORQUE_FLOW = {slug: message} injetado pelo layout;
+// sem ele (ou slug ausente) usa as respostas locais abaixo. Variáveis {nome}
+// {servico} {horario} vêm de window.TORQUE_CLIENT quando existir.
 var assist=document.querySelector('.assist');
 if(assist){
  var btn=assist.querySelector(':scope > button'),chat=assist.querySelector('.chat'),msgs=chat.querySelector('.msgs');
- btn.addEventListener('click',function(){chat.classList.toggle('open');});
- function say(t,me){var d=document.createElement('div');d.className='msg'+(me?' me':'');d.textContent=t;msgs.appendChild(d);msgs.scrollTop=msgs.scrollHeight;}
+ if(!chat.id)chat.id='torque-chat';
+ btn.setAttribute('aria-expanded','false');btn.setAttribute('aria-controls',chat.id);
+ function setOpen(open){chat.classList.toggle('open',open);btn.setAttribute('aria-expanded',open?'true':'false');}
+ btn.addEventListener('click',function(){setOpen(!chat.classList.contains('open'));});
+ document.addEventListener('keydown',function(e){
+  if(e.key==='Escape'&&chat.classList.contains('open')){setOpen(false);btn.focus();}});
+ function fill(t){
+  var c=window.TORQUE_CLIENT||{};
+  var v={nome:c.nome||c.name||'',servico:c.servico||c.service||'',horario:c.horario||c.time||''};
+  var out=String(t);
+  if(!v.nome)out=out.replace(/,\s*\{nome\}/g,'').replace(/\{nome\},?\s*/g,'');
+  if(!v.servico)out=out.replace(/\b(?:teu|tua|seu|sua|o|a|do|da|de)\s+\{servico\}/gi,'').replace(/\{servico\}/g,'');
+  if(!v.horario)out=out.replace(/(?:^|\s)(?:às|as|em|para)\s+\{horario\}/gi,'').replace(/\{horario\}/g,'');
+  out=out.replace(/\{(nome|servico|horario)\}/g,function(m,k){return v[k];});
+  out=out.replace(/\s+([,.!?;:])/g,'$1').replace(/([.!?])\s*\./g,'$1').replace(/\s{2,}/g,' ').replace(/^[\s,;:—-]+/,'').trim();
+  return out.charAt(0).toUpperCase()+out.slice(1);
+ }
+ function say(t,me){var d=document.createElement('div');d.className='msg'+(me?' me':'');d.textContent=me?t:fill(t);msgs.appendChild(d);msgs.scrollTop=msgs.scrollHeight;}
  var answers={
   'Horários':'Funcionamos seg a sáb, 8h às 18h, com pausa das 12h às 13h. Domingo a oficina descansa.',
   'Simulador':'Em Simulador, informa km, uso e sintomas: o sistema monta o plano, confere peça no estoque e mostra horário livre.',
@@ -44,8 +63,25 @@ if(assist){
   'Compramos':'Compramos carro e moto: em Compramos seu veículo, informa ano, km e estado e recebe a faixa estimada na hora.',
   'Peças':'No balcão de Peças tem injeção e carburado com estoque real. Reserva e a baixa acontece na hora.',
   'Troca':'Deixa a peça velha e ganha desconto na nova: reutilizável −25%, recuperável −18%, sucata −8%.',
+  'Clube':'No Clube Torque, cada R$1 pago vira 1 ponto. Indica um amigo: ele ganha 15% e tu ganha 200 pontos.',
   'Onde fica':'Av. das Oficinas, 1000 — Cabo de Santo Agostinho/PE (demonstrativo). Mapa e redes em Onde estamos.'};
- chat.querySelectorAll('[data-q]').forEach(function(b){b.addEventListener('click',function(){say(b.dataset.q,true);setTimeout(function(){say(answers[b.dataset.q]||'Não entendi. Tenta uma das opções ou o WhatsApp demonstrativo.');},250);});});
+ var slugs={'Clube':'clube','Simulador':'simulador','Garagem':'garagem','Agendar':'agendar',
+  'Acompanhar':'acompanhar','Compramos':'compramos','Peças':'pecas','Troca':'troca',
+  'Onde fica':'onde-fica','Horários':'horarios'};
+ function flowMsg(slug){
+  var flow=window.TORQUE_FLOW;
+  if(!flow||typeof flow!=='object')return null;
+  var m=flow[slug];
+  if(typeof m==='string'&&m.trim())return m;
+  if(m&&typeof m.message==='string'&&m.message.trim())return m.message;
+  return null;
+ }
+ var hello=flowMsg('saudacao'),first=msgs.querySelector('.msg');
+ if(hello&&first)first.textContent=fill(hello);
+ chat.querySelectorAll('[data-q]').forEach(function(b){b.addEventListener('click',function(){
+  var q=b.dataset.q;say(q,true);
+  var slug=slugs[q]||q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,'-');
+  setTimeout(function(){say(flowMsg(slug)||answers[q]||'Não entendi. Tenta uma das opções ou o WhatsApp demonstrativo.');},250);});});
 }
 })();
 
@@ -278,16 +314,28 @@ document.querySelectorAll('[data-noise]').forEach(btn=>btn.addEventListener('cli
 }));
 (function(){ const board=document.getElementById('teia-board'); if(!board) return;
   const svg=board.querySelector('.teia-lines'), blocks=[...board.querySelectorAll('.teia-block')];
-  const lines=()=>{ svg.setAttribute('viewBox',`0 0 ${board.scrollWidth} ${board.scrollHeight}`);
-    let h=''; for(let i=0;i<blocks.length-1;i++){ const a=blocks[i],b=blocks[i+1];
-      h+=`<line x1="${a.offsetLeft+120}" y1="${a.offsetTop+40}" x2="${b.offsetLeft+120}" y2="${b.offsetTop+40}" stroke="rgba(255,122,26,.55)" stroke-width="2" stroke-dasharray="6 5"/>`; }
-    svg.innerHTML=h; };
-  blocks.forEach(block=>{ const head=block.querySelector('header'); let drag=null;
-    head.addEventListener('pointerdown',e=>{ drag={dx:e.clientX-block.offsetLeft,dy:e.clientY-block.offsetTop}; head.setPointerCapture(e.pointerId); });
-    head.addEventListener('pointermove',e=>{ if(!drag) return;
-      block.style.left=Math.max(0,e.clientX-drag.dx)+'px'; block.style.top=Math.max(0,e.clientY-drag.dy)+'px';
-      block.querySelector('[name=x]').value=block.offsetLeft; block.querySelector('[name=y]').value=block.offsetTop; lines(); });
-    head.addEventListener('pointerup',()=>drag=null); });
+  const lines=()=>{ const w=board.scrollWidth,h=board.scrollHeight;
+    svg.setAttribute('viewBox',`0 0 ${w} ${h}`); svg.style.width=w+'px'; svg.style.height=h+'px';
+    let html=''; for(let i=0;i<blocks.length-1;i++){ const a=blocks[i],b=blocks[i+1];
+      html+=`<line x1="${a.offsetLeft+120}" y1="${a.offsetTop+40}" x2="${b.offsetLeft+120}" y2="${b.offsetTop+40}" stroke="rgba(255,122,26,.55)" stroke-width="2" stroke-dasharray="6 5"/>`; }
+    svg.innerHTML=html; };
+  // Posição do ponteiro em coordenadas do board: viewport -> board (rect) + rolagem interna.
+  const boardPos=e=>{ const r=board.getBoundingClientRect();
+    return {x:e.clientX-r.left+board.scrollLeft, y:e.clientY-r.top+board.scrollTop}; };
+  blocks.forEach(block=>{ const head=block.querySelector('header');
+    const xInput=block.querySelector('[name=x]'), yInput=block.querySelector('[name=y]');
+    let drag=null;
+    const sync=()=>{ xInput.value=Math.round(block.offsetLeft); yInput.value=Math.round(block.offsetTop); };
+    head.addEventListener('pointerdown',e=>{ const p=boardPos(e);
+      drag={dx:p.x-block.offsetLeft, dy:p.y-block.offsetTop};
+      head.setPointerCapture(e.pointerId); block.style.zIndex=5; });
+    head.addEventListener('pointermove',e=>{ if(!drag) return; const p=boardPos(e);
+      block.style.left=Math.max(0,Math.round(p.x-drag.dx))+'px';
+      block.style.top=Math.max(0,Math.round(p.y-drag.dy))+'px';
+      sync(); lines(); });
+    const end=()=>{ if(drag){sync(); lines();} drag=null; block.style.zIndex=''; };
+    head.addEventListener('pointerup',end);
+    head.addEventListener('pointercancel',end); });
   lines();
 })();
 (function(){ const pad=document.getElementById('sign-pad'); if(!pad) return;

@@ -4,9 +4,15 @@
 <?php if (!$order): ?>
 <div class="split" style="margin-top:26px">
 <form method="post" action="/acompanhar/entrar" class="panel"><?= csrf_field() ?>
-<label for="code">Código da ordem</label><input id="code" name="code" required placeholder="Ex.: TORQUE-DEMO2026">
+<label for="code">Código da ordem ou do agendamento</label><input id="code" name="code" required placeholder="Ex.: TORQUE-DEMO2026">
 <label for="phone">Telefone cadastrado</label><input id="phone" name="phone" required inputmode="tel" placeholder="(81) 99999-9999">
 <p><button class="btn">Ver minha ordem</button></p></form>
+<?php if (!empty($appointment)): ?><div class="panel"><h3>Teu agendamento</h3>
+<p><b><?= e($appointment['code']) ?></b> · <?= e($appointment['service']) ?> com <?= e($appointment['mechanic']) ?><br>
+<?= date('d/m/Y',strtotime($appointment['date'])) ?> às <?= e($appointment['start_time']) ?>–<?= e($appointment['end_time']) ?> · status <?= e($appointment['status']) ?></p>
+<?php if (!empty($appointment['order_code'])): ?><p>Veículo recebido: ordem <b><?= e($appointment['order_code']) ?></b>. Entra com esse código + telefone para acompanhar.</p>
+<?php else: ?><p style="color:var(--mut)">Ainda não recebido na oficina — por isso não aparece na garagem viva. Ao receber, vira ordem de serviço.</p><?php endif; ?>
+<form method="post" action="/acompanhar/sair"><?= csrf_field() ?><button class="btn ghost small">Sair</button></form></div><?php endif; ?>
 <div class="panel"><h3>Professor, entra em um clique</h3>
 <p style="color:var(--mut)">Demonstração fictícia completa: etapa, orçamento, sinal pago e saldo.</p>
 <form method="post" action="/acompanhar/demo"><?= csrf_field() ?><button class="btn">Abrir demonstração</button></form></div>
@@ -50,15 +56,18 @@ $stages=['recebido','diagnostico','aguardando_peca','em_servico','pronto','entre
 <?php $checkDone = count(array_filter($checklist ?? [], fn($i)=>$i['status']==='ok')); ?>
 <div class="split" style="margin-top:26px">
 <div class="panel"><h3>Histórico com QR</h3>
-<img src="/assets/img/qr/<?= e($order['code']) ?>.svg" alt="QR do histórico do veículo" width="150" height="150" style="background:#fff;padding:8px;border-radius:12px">
+<img src="/acompanhar/qr.svg" alt="QR do histórico do veículo" width="150" height="150" style="background:#fff;padding:8px;border-radius:12px">
 <p style="color:var(--mut)">Cola no para-brisa/tanque: quem escanear vê etapa, fotos e garantia — sem telefone nem placa completa.</p>
-<p><a class="btn ghost small" href="/acompanhar/historico.pdf">Baixar histórico em PDF</a></p></div>
+<p><a class="btn ghost small" href="/acompanhar/historico.pdf">Baixar histórico em PDF</a></p>
+<form method="post" action="/acompanhar/qr/renovar" class="inline"><?= csrf_field() ?><button class="btn ghost small">Renovar QR</button></form>
+<form method="post" action="/acompanhar/qr/revogar" class="inline"><?= csrf_field() ?><button class="btn ghost small">Revogar QR</button></form></div>
 <div class="panel"><h3>Garantia digital</h3>
-<?php if (!empty($warranty)): ?><p><b><?= e($warranty['code']) ?></b> · <?= (int)$warranty['months'] ?> meses<br><?= e($warranty['coverage']) ?><br>Válida até <?= date('d/m/Y',strtotime($warranty['valid_until'])) ?></p><?php endif; ?>
+<?php if (!empty($warranty)): ?><p><b><?= e($warranty['code']) ?></b> · <?= (int)$warranty['months'] ?> meses<br><?= e($warranty['coverage']) ?><br>Início <?= date('d/m/Y',strtotime($warranty['starts_at'] ?? $warranty['valid_until'])) ?> · válida até <?= date('d/m/Y',strtotime($warranty['valid_until'])) ?></p>
+<?php else: ?><p style="color:var(--mut)">Garantia é emitida na entrega do veículo — ainda não concedida.</p><?php endif; ?>
 <h3>Clube Torque</h3>
 <?php if (!empty($club)): ?><p><b><?= number_format($club['points'],0,',','.') ?> pontos</b> · <?= e($club['level']) ?> · crédito <?= money($club['credit_cents']) ?><br>
 Código de indicação: <b><?= e($club['referral_code'] ?? '—') ?></b> (amigo −15%, tu +200 pts)</p><?php endif; ?>
-<?php if (!empty($queue)): ?><p>Fila de elevadores: posição <b><?= (int)$queue['position'] ?></b><?= $queue['eta_min'] ? ' · espera ~'.(int)$queue['eta_min'].' min' : ' · na bancada' ?></p><?php endif; ?>
+<?php if (!empty($queue)): ?><p>Fila de elevadores: posição <b><?= (int)$queue['position'] ?></b><?= $queue['eta_min'] ? ' · espera estimada ~'.(int)$queue['eta_min'].' min' : ' · na bancada' ?></p><?php endif; ?>
 </div></div>
 
 <h3 style="margin-top:28px">Checklist de 50 itens <span class="demo-tag"><?= $checkDone ?>/50 com foto</span></h3>
@@ -66,7 +75,7 @@ Código de indicação: <b><?= e($club['referral_code'] ?? '—') ?></b> (amigo 
 <?php $cats=[]; foreach (($checklist ?? []) as $i) $cats[$i['category']][]=$i; ?>
 <div class="check-grid">
 <?php foreach ($cats as $cat=>$items): ?><details class="panel"><summary><b><?= e($cat) ?></b> · <?= count(array_filter($items,fn($i)=>$i['status']==='ok')) ?>/<?= count($items) ?></summary>
-<?php foreach ($items as $i): ?><p class="check-item"><?= $i['status']==='ok'?'✅':'⬜' ?> <?= e($i['item']) ?></p><?php endforeach; ?>
+<?php foreach ($items as $i): ?><p class="check-item"><?= $i['status']==='ok'?'✅':($i['status']==='atencao'?'⚠️':'⬜') ?> <?= e($i['item']) ?><?php if (!empty($i['photo'])): ?> · <a href="<?= e($i['photo']) ?>" target="_blank" rel="noopener">foto</a><?php endif; ?></p><?php endforeach; ?>
 </details><?php endforeach; ?>
 </div>
 
@@ -83,7 +92,11 @@ Código de indicação: <b><?= e($club['referral_code'] ?? '—') ?></b> (amigo 
 <p><button class="btn small">Enviar avaliação</button></p></form>
 </div>
 
+<div class="panel" style="margin-top:26px"><h3>Benefícios no orçamento</h3>
+<p style="color:var(--mut)">Indicação, crédito do clube e desconto fora de pico aplicados de verdade sobre o orçamento, uma única vez, com registro auditável.</p>
+<form method="post" action="/acompanhar/beneficios"><?= csrf_field() ?><button class="btn small">Aplicar meus benefícios</button></form></div>
 <div class="panel" style="margin-top:26px"><h3>Assinatura de aprovação</h3>
+<p style="color:var(--mut)">Aceite eletrônico registrado com data, hora e valor aprovado — sem certificação digital.</p>
 <?php if (!empty($signature)): ?><p>✅ Assinado por <b><?= e($signature['name']) ?></b> em <?= date('d/m/Y H:i',strtotime($signature['signed_at'])) ?></p><?php endif; ?>
 <form method="post" action="/acompanhar/assinar" id="sign-form"><?= csrf_field() ?>
 <label>Teu nome <input name="name" required placeholder="Nome completo"></label>

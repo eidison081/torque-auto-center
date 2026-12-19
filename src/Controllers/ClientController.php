@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace Torque\Controllers;
 use Torque\Core\Db;
-use Torque\Services\{FinanceService, GarageService, ExtrasService};
+use Torque\Services\{FinanceService, GarageService, ExtrasService, BookingService, QrCode};
 
 final class ClientController
 {
@@ -18,7 +18,11 @@ final class ClientController
     }
     public static function index(): void
     {
-        $order = null;
+        $order = null; $appointment = null;
+        if (!empty($_SESSION['client_appointment'])) {
+            [$acode,$aphone] = $_SESSION['client_appointment'];
+            $appointment = BookingService::lookupAppointment($acode,$aphone);
+        }
         if (!empty($_SESSION['client_order'])) {
             [$code,$phone] = $_SESSION['client_order'];
             $order = self::orderByCodePhone($code,$phone);
@@ -40,13 +44,15 @@ final class ClientController
     public static function login(): void
     {
         $ip = $_SERVER['REMOTE_ADDR'] ?? '';
-        if (!rate_limit('client:' . $ip . ':' . strtoupper(trim((string)($_POST['code'] ?? ''))), 10, 900)) {
+        $phone = digits((string)($_POST['phone'] ?? ''));
+        if (!rate_limit('client-ip:' . $ip, 20, 900) || !rate_limit('client-phone:' . $ip . ':' . hash('sha256',$phone), 10, 900)) {
             flash('Muitas tentativas. Espera um pouco e tenta de novo.', 'err'); redirect('/acompanhar');
         }
-        $order = self::orderByCodePhone((string)($_POST['code'] ?? ''), (string)($_POST['phone'] ?? ''));
-        if (!$order) { flash('Código ou telefone não conferem.', 'err'); redirect('/acompanhar'); }
-        $_SESSION['client_order'] = [$order['code'], digits((string)$_POST['phone'])];
-        redirect('/acompanhar');
+        $order = self::orderByCodePhone((string)($_POST['code'] ?? ''), $phone);
+        if ($order) { $_SESSION['client_order'] = [$order['code'], $phone]; unset($_SESSION['client_appointment']); redirect('/acompanhar'); }
+        $appt = BookingService::lookupAppointment((string)($_POST['code'] ?? ''), $phone);
+        if ($appt) { $_SESSION['client_appointment'] = [$appt['code'], $phone]; unset($_SESSION['client_order']); redirect('/acompanhar'); }
+        flash('Código ou telefone não conferem.', 'err'); redirect('/acompanhar');
     }
     public static function demo(): void
     {
@@ -54,7 +60,7 @@ final class ClientController
         $_SESSION['client_order'] = [$cfg['demo_code'], $cfg['demo_phone']];
         redirect('/acompanhar');
     }
-    public static function logout(): void { unset($_SESSION['client_order']); redirect('/acompanhar'); }
+    public static function logout(): void { unset($_SESSION['client_order'],$_SESSION['client_appointment']); redirect('/acompanhar'); }
     public static function approve(): void
     {
         if (empty($_SESSION['client_order'])) redirect('/acompanhar');
@@ -62,6 +68,7 @@ final class ClientController
         $order = self::orderByCodePhone($code,$phone);
         if (!$order) redirect('/acompanhar');
         if ((int)$order['budget_cents'] <= 0) { flash('Orçamento ainda não foi fechado pela oficina.', 'err'); redirect('/acompanhar'); }
+        if ($order['stage'] === 'cancelado') { flash('Ordem cancelada não aprova orçamento.', 'err'); redirect('/acompanhar'); }
         Db::pdo()->prepare('UPDATE orders SET budget_approved=1,updated_at=CURRENT_TIMESTAMP WHERE id=?')->execute([$order['id']]);
         GarageService::addEvent((int)$order['id'], 'Orçamento aprovado pelo cliente', 'Aprovação registrada pelo celular, na área do cliente.', null, 'Cliente');
         flash('Orçamento aprovado. A oficina já pode seguir com o serviço.');
@@ -108,10 +115,46 @@ final class ClientController
     {
         $order = self::sessionOrder(); if (!$order) redirect('/acompanhar');
         try { ExtrasService::signApproval((int)$order['id'], (string)($_POST['name'] ?? ''), (string)($_POST['signature'] ?? ''));
-            Db::pdo()->prepare('UPDATE orders SET budget_approved=1 WHERE id=?')->execute([$order['id']]);
-            GarageService::addEvent((int)$order['id'],'Orçamento assinado pelo cliente','Assinatura digital registrada na área do cliente.',null,'Cliente');
+            GarageService::addEvent((int)$order['id'],'Orçamento assinado pelo cliente','Aceite eletrônico registrado na área do cliente (sem certificação digital).',null,'Cliente');
             flash('Assinado e aprovado. A oficina segue com o serviço.'); }
         catch (\Throwable $e) { flash($e->getMessage(),'err'); }
+        redirect('/acompanhar');
+    }
+    public static function applyBenefits(): void
+    {
+        $order = self::sessionOrder(); if (!$order) redirect('/acompanhar');
+        try {
+            $appt = null;
+            if (!empty($order['appointment_id'])) {
+                $st = Db::pdo()->prepare('SELECT date,start_time FROM appointments WHERE id=?');
+                $st->execute([$order['appointment_id']]); $appt = $st->fetch() ?: null;
+            }
+            $r = ExtrasService::applyBenefits((int)$order['id'], $appt['date'] ?? null, $appt['start_time'] ?? null);
+            flash('Benefícios aplicados: ' . implode(', ', $r['detail'] ?: ['nenhum benefício disponível']) . '. Novo total ' . money($r['final_cents']) . '.');
+        } catch (\Throwable $e) { flash($e->getMessage(),'err'); }
+        redirect('/acompanhar');
+    }
+    public static function qrSvg(): void
+    {
+        $order = self::sessionOrder();
+        if (!$order) { http_response_code(403); echo 'Acesso negado'; return; }
+        $token = ExtrasService::issueHistoryToken((int)$order['id']);
+        $url = torque_config()['base_url'] . '/historico/' . $token;
+        header('Content-Type: image/svg+xml; charset=utf-8'); header('Cache-Control: no-store');
+        echo QrCode::svg($url, 6);
+    }
+    public static function qrRotate(): void
+    {
+        $order = self::sessionOrder(); if (!$order) redirect('/acompanhar');
+        ExtrasService::rotateHistoryToken((int)$order['id']);
+        flash('QR renovado. O código antigo parou de funcionar.');
+        redirect('/acompanhar');
+    }
+    public static function qrRevoke(): void
+    {
+        $order = self::sessionOrder(); if (!$order) redirect('/acompanhar');
+        ExtrasService::revokeHistoryToken((int)$order['id']);
+        flash('QR revogado. Ninguém acessa o histórico por ele.');
         redirect('/acompanhar');
     }
     /** PDF real do histórico (gerado na mão, sem biblioteca). */
@@ -129,21 +172,33 @@ final class ClientController
         foreach (array_reverse($events) as $ev) $lines[] = '- '.date('d/m/Y H:i',strtotime($ev['created_at'])).' '.$ev['title'];
         $w = ExtrasService::warrantyFor((int)$order['id']);
         if ($w) { $lines[]=''; $lines[]='Garantia '.$w['code'].' valida ate '.date('d/m/Y',strtotime($w['valid_until'])); }
-        $esc = fn($t)=>str_replace(['\\','(',')'],['\\\\','\\(','\\)'], iconv('UTF-8','ISO-8859-1//TRANSLIT',$t) ?: $t);
-        $content = "BT /F1 16 Tf 50 800 Td "; $first=true;
-        foreach ($lines as $i=>$line) { $content .= ($first?'':'0 -20 Td ') . '/F1 '.($i===0?16:11).' Tf ('.$esc($line).') Tj '; $first=false; }
-        $content .= 'ET';
-        $objs = [];
+        $wrapped = [];
+        foreach ($lines as $line) foreach (explode("\n", wordwrap($line, 92, "\n", true)) as $w) $wrapped[] = $w;
+        $pages = array_chunk($wrapped, 38);
+        $esc = fn($t)=>str_replace(['\\','(',')'],['\\\\','\(','\)'], iconv('UTF-8','ISO-8859-1//TRANSLIT',$t) ?: $t);
+        $objs = []; $kids = [];
+        $fontObj = 3 + count($pages) * 2;
+        foreach ($pages as $pi=>$pageLines) {
+            $pageObj = 3 + $pi * 2; $contentObj = $pageObj + 1; $kids[] = "$pageObj 0 R";
+            $content = 'BT 50 800 Td '; $first = true;
+            foreach ($pageLines as $i=>$line) {
+                $content .= ($first?'':'0 -20 Td ') . '/F1 ' . (($pi===0 && $i===0)?15:11) . ' Tf (' . $esc($line) . ') Tj ';
+                $first = false;
+            }
+            $content .= 'ET';
+            $objs[$pageObj] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents $contentObj 0 R /Resources << /Font << /F1 $fontObj 0 R >> >> >>";
+            $objs[$contentObj] = '<< /Length ' . strlen($content) . " >>\nstream\n" . $content . "\nendstream";
+        }
         $objs[1] = '<< /Type /Catalog /Pages 2 0 R >>';
-        $objs[2] = '<< /Type /Pages /Kids [3 0 R] /Count 1 >>';
-        $objs[3] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>';
-        $objs[4] = '<< /Length '.strlen($content).' >>'."\nstream\n".$content."\nendstream";
-        $objs[5] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
+        $objs[2] = '<< /Type /Pages /Kids [' . implode(' ', $kids) . '] /Count ' . count($pages) . ' >>';
+        $objs[$fontObj] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
+        ksort($objs);
         $pdf = "%PDF-1.4\n"; $offsets = [];
         foreach ($objs as $n=>$body) { $offsets[$n]=strlen($pdf); $pdf .= "$n 0 obj\n$body\nendobj\n"; }
-        $xref = strlen($pdf); $pdf .= "xref\n0 6\n0000000000 65535 f \n";
-        for ($n=1;$n<=5;$n++) $pdf .= str_pad((string)$offsets[$n],10,'0',STR_PAD_LEFT)." 00000 n \n";
-        $pdf .= "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n$xref\n%%EOF";
+        $total = $fontObj + 1; $xref = strlen($pdf);
+        $pdf .= "xref\n0 $total\n0000000000 65535 f \n";
+        for ($n=1;$n<$total;$n++) $pdf .= str_pad((string)$offsets[$n],10,'0',STR_PAD_LEFT)." 00000 n \n";
+        $pdf .= "trailer\n<< /Size $total /Root 1 0 R >>\nstartxref\n$xref\n%%EOF";
         header('Content-Type: application/pdf');
         header('Content-Disposition: attachment; filename="torque-historico-'.$order['code'].'.pdf"');
         echo $pdf;
@@ -156,7 +211,18 @@ final class ClientController
         if (!$order) { http_response_code(404); echo 'Não encontrado'; return; }
         header('Content-Type: text/calendar; charset=utf-8');
         header('Content-Disposition: attachment; filename="torque-' . $order['code'] . '.ics"');
-        $dt = date('Ymd\THis', strtotime('+1 day 09:00'));
-        echo "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Torque Auto Center//Demo//PT-BR\r\nBEGIN:VEVENT\r\nUID:{$order['code']}@torque.demo\r\nDTSTAMP:" . gmdate('Ymd\THis\Z') . "\r\nDTSTART:$dt\r\nSUMMARY:Torque Auto Center — {$order['code']}\r\nDESCRIPTION:Etapa atual: " . stage_label($order['stage']) . "\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        $appt = null;
+        if (!empty($order['appointment_id'])) {
+            $st = Db::pdo()->prepare('SELECT date,start_time,end_time FROM appointments WHERE id=?');
+            $st->execute([$order['appointment_id']]); $appt = $st->fetch() ?: null;
+        }
+        if (!$appt) { http_response_code(404); echo 'Sem agendamento associado a esta ordem.'; return; }
+        $tz = new \DateTimeZone('America/Recife');
+        $start = new \DateTimeImmutable($appt['date'] . ' ' . $appt['start_time'], $tz);
+        $end = new \DateTimeImmutable($appt['date'] . ' ' . $appt['end_time'], $tz);
+        echo "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Torque Auto Center//Demo//PT-BR\r\nBEGIN:VEVENT\r\nUID:{$order['code']}@torque.demo\r\nDTSTAMP:" . gmdate('Ymd\THis\Z')
+            . "\r\nDTSTART:" . $start->setTimezone(new \DateTimeZone('UTC'))->format('Ymd\THis\Z')
+            . "\r\nDTEND:" . $end->setTimezone(new \DateTimeZone('UTC'))->format('Ymd\THis\Z')
+            . "\r\nSUMMARY:Torque Auto Center — {$order['code']}\r\nDESCRIPTION:Etapa atual: " . stage_label($order['stage']) . "\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
     }
 }
